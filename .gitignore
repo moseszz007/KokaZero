@@ -24,3 +24,7 @@ keystore.properties
 # OS noise
 .DS_Store
 Thumbs.db
+
+# Built artifacts copied out of the build directory
+dist/
+*.apk

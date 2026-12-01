@@ -8,7 +8,7 @@ import java.io.IOException
 
 /**
  * File backed identity/config store. ZeroTier keeps `identity.public`,
- * `identity.secret`, `networks.d/*.conf`, `peers.d/*`, `planet` and so on.
+ * `identity.secret`, `networks.d/<nwid>.conf`, `peers.d/<id>`, `planet` and so on.
  *
  * The directory must be private to the app: `identity.secret` is the node's
  * private key.
