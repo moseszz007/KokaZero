@@ -1,4 +1,4 @@
-﻿package dev.koka.zerotier.ui.phone
+package dev.koka.zerotier.ui.phone
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background

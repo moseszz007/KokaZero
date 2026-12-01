@@ -1,4 +1,4 @@
-﻿package dev.koka.zerotier.vpn
+package dev.koka.zerotier.vpn
 
 import android.app.Notification
 import android.app.NotificationChannel

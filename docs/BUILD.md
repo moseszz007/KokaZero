@@ -6,35 +6,49 @@
 |---|---|---|
 | JDK | 17 | Android Studio ставит свой |
 | Android SDK | 36 (compileSdk) | minSdk 26 |
-| Android NDK | r28+ (28.0.13004108) | обязателен для 16 КБ страниц |
-| CMake | 3.22+ | ставится через SDK Tools |
-| Ninja | любая | ставится вместе с CMake |
+| Android NDK | r28+ (проверено на 28.2.13676358) | обязателен для 16 КБ страниц |
+| CMake | 3.22+ | `<sdk>\cmake\<ver>\bin` |
+| Ninja | входит в пакет CMake | — |
 | git | любая | для клонирования ZeroTierOne |
-| Gradle | 8.14 (wrapper) | `gradlew` в репозитории |
+| Gradle | 8.14.3 (wrapper) | `gradlew` в репозитории |
 
 `ANDROID_NDK_HOME` должен указывать на корень NDK.
+
+> **Важно:** путь к проекту должен быть ASCII. NDK-тулчейн на Windows ломается
+> на кириллице в пути (`C:\Users\user\Documents\Проект по умолчанию\...`), поэтому
+> для сборки скопируйте проект, например, в `D:\KokaZeroBuild`.
 
 ## Шаг 1. Нативное ядро
 
 ```powershell
 .\scripts\build-native.ps1 `
-    -Ndk "C:\Android\Sdk\ndk\28.0.13004108" `
+    -Ndk "D:\Android\Sdk\ndk\28.2.13676358" `
     -Abi "arm64-v8a","armeabi-v7a" `
-    -Tag "v1.16.2"
+    -Ref "dev"
 ```
 
 Скрипт:
 
-1. клонирует `zerotier/ZeroTierOne` нужного тега в `third_party/ZeroTierOne`;
-2. конфигурирует CMake с тулчейном NDK и `EXT_OSDEP=ON`;
+1. клонирует `zerotier/ZeroTierOne` (ветка `dev`, там же движок 1.16.2) в
+   `third_party/ZeroTierOne`;
+2. конфигурирует `native/CMakeLists.txt` с тулчейном NDK;
 3. собирает `libZeroTierOneJNI.so`;
 4. копирует результат в `core/src/main/jniLibs/<abi>/`.
 
-Для эмулятора добавьте `x86_64`. Для всех ABI — без `-Abi`.
+### Почему не upstream-овый CMake
 
-> Каталог `third_party/` и `jniLibs/*.so` в `.gitignore`: исходники ядра не
-> коммитятся, они собираются из upstream. Это важно для лицензионной чистоты и
-> для размера репозитория.
+Верхнеуровневый `CMakeLists.txt` ZeroTierOne рассчитан на vcpkg, OpenSSL и сборку
+полного демона с контроллером и HTTP-панелью. Мобильному клиенту нужен только
+`node/` + JNI-обёртка, поэтому `native/CMakeLists.txt` компилирует:
+
+- `node/*.cpp` (движок),
+- `osdep/OSUtils.cpp`, `osdep/Http.cpp`,
+- `java/jni/*.cpp` (мост `com.zerotier.sdk`),
+- `ext/http-parser/http_parser.c`,
+- заголовки vendored-зависимостей (`prometheus-cpp-lite`, `nlohmann`).
+
+Флаг `ZT_EXTOSDEP=1` отключает создание kernel tap: кадры уходят в приложение
+через JNI, как в официальном клиенте.
 
 ## Шаг 2. Приложение
 
@@ -44,14 +58,15 @@
 
 Артефакт: `app\build\outputs\apk\debug\app-debug.apk`.
 
-Для release нужен свой keystore:
+Release:
 
 ```powershell
-# keystore.properties в корне (не коммитить!)
+# keystore.properties в корне (не коммитить)
 # storeFile=koka-release.jks
 # storePassword=...
 # keyAlias=koka
 # keyPassword=...
+.\gradlew :app:assembleRelease
 ```
 
 ## Шаг 3. Установка
@@ -61,38 +76,39 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
 Телефон: иконка **KokaZero** в лаунчере.
-
-Android TV: `adb connect <ip>:5555`, затем `adb install`. На ТВ приложение
-появится в строке приложений благодаря `LEANBACK_LAUNCHER`; баннер — из
-`res/drawable/banner.xml` (замените на PNG 320×180 перед публикацией в Play).
+Android TV: `adb connect <ip>:5555`, затем `adb install`; приложение появится в
+строке приложений благодаря `LEANBACK_LAUNCHER`.
 
 ## Частые проблемы
 
-**`UnsatisfiedLinkError: dlopen failed: library "libZeroTierOneJNI.so" not found`**
-Не выполнен шаг 1 либо ABI не совпадает. Проверьте
-`core/src/main/jniLibs/<abi>/libZeroTierOneJNI.so` и `adb shell getprop ro.product.cpu.abi`.
+**`library "libZeroTierOneJNI.so" not found`**
+Не выполнен шаг 1 или ABI не совпадает. Проверьте
+`core/src/main/jniLibs/<abi>/libZeroTierOneJNI.so` и
+`adb shell getprop ro.product.cpu.abi`.
 
-**`ZN8ZeroTier...undefined symbol` при сборке .so**
-Собран только JNI без `zerotier-core`. Убедитесь, что CMakeLists подключает
-`node`, `osdep` и `ext` (см. `native/CMakeLists.txt`).
+**`clang: error: version 'android26' in target triple ... is invalid`**
+В `-DANDROID_PLATFORM` передан префикс `android`. Нужно просто `26`.
 
-**`cmake: command not found`**
-Поставьте CMake через Android Studio → SDK Manager → SDK Tools → CMake, либо
-добавьте его в `PATH`.
+**`The source directory .../ext does not contain a CMakeLists.txt file`**
+Собран старый вариант CMakeLists, который делал `add_subdirectory` на checkout.
+Актуальный `native/CMakeLists.txt` компилирует исходники напрямую.
+
+**`'prometheus/simpleapi.h' file not found`**
+Потеряны include-пути `ext/prometheus-cpp-lite-1.0/{simpleapi,core}/include`.
+
+**`bits/signal_types.h: duplicate member '_u'`**
+В `target_include_directories` добавлены `${CMAKE_SYSROOT}/usr/include*` — так
+делать нельзя, они конфликтуют с multiarch-путями NDK.
 
 **Приложение показывает «Ядро не собрано»**
-Это ожидаемое поведение без шага 1: UI полностью функционален, VPN просто не
-может стартовать.
+Ожидаемое поведение без шага 1: UI полностью работает, VPN не стартует.
 
-**VPN подключается, но нет доступа к узлам**
-Проверьте, что узел авторизован в контроллере (Managed IPs на экране деталей),
-и что сеть не блокирует UDP 9993. В логах: `adb logcat -s KokaVpnService KokaZtEngine KokaTun`.
-
-## Проверка качества сборки
+## Проверка артефакта
 
 ```powershell
-# 16 KB alignment (Android 15+)
-py -3 -c "import struct;print(open('core/src/main/jniLibs/arm64-v8a/libZeroTierOneJNI.so','rb').read(4))"
+$ndk = "D:\Android\Sdk\ndk\28.2.13676358"
+& "$ndk\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-readelf.exe" -l `
+    core\src\main\jniLibs\arm64-v8a\libZeroTierOneJNI.so | Select-String LOAD
 ```
 
-Проще — `llvm-readelf -l <so>` и убедиться, что у LOAD-сегментов `Align 0x4000`.
+У всех LOAD-сегментов должно быть `0x4000` (16 КБ) — требование Android 15+.

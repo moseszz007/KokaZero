@@ -1,4 +1,4 @@
-﻿package dev.koka.zerotier.core
+package dev.koka.zerotier.core
 
 import com.zerotier.sdk.DataStoreGetListener
 import com.zerotier.sdk.DataStorePutListener

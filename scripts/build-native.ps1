@@ -1,14 +1,21 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
 .SYNOPSIS
     Builds libZeroTierOneJNI.so from upstream ZeroTier sources and drops it into
     core/src/main/jniLibs/<abi>/ so Gradle packages it.
 
-.EXAMPLE
-    .\scripts\build-native.ps1 -Ndk "C:\Android\Sdk\ndk\28.0.13004108" -Abi arm64-v8a
+.DESCRIPTION
+    We do not use upstream's top-level CMake project: it is wired for vcpkg,
+    OpenSSL and the full daemon (controller + HTTP control plane), none of which
+    a mobile client needs. native/CMakeLists.txt compiles the node core plus the
+    com.zerotier.sdk JNI wrapper directly, which is what the official Android app
+    ships as well.
 
 .EXAMPLE
-    .\scripts\build-native.ps1 -Ndk $env:ANDROID_NDK_HOME -Abi "arm64-v8a","armeabi-v7a","x86_64"
+    .\scripts\build-native.ps1 -Ndk "D:\Android\Sdk\ndk\28.2.13676358" -Abi arm64-v8a
+
+.EXAMPLE
+    .\scripts\build-native.ps1 -Ndk $env:ANDROID_NDK_HOME -Abi "arm64-v8a","armeabi-v7a"
 #>
 param(
     [Parameter(Mandatory = $false)]
@@ -16,7 +23,9 @@ param(
 
     [string[]]$Abi = @("arm64-v8a"),
 
-    [string]$Tag = "v1.16.2",
+    # Branch or tag of zerotier/ZeroTierOne. "dev" carries the CMake-friendly
+    # layout; tag 1.16.2 is the same engine version.
+    [string]$Ref = "dev",
 
     [int]$MinSdk = 26,
 
@@ -25,11 +34,19 @@ param(
     [switch]$SkipFetch
 )
 
-$ErrorActionPreference = "Stop"
+# git and cmake write progress to stderr; PowerShell 5.1 turns that into
+# terminating errors, so we check exit codes explicitly instead.
+$ErrorActionPreference = "Continue"
 
 $root = Split-Path -Parent $PSScriptRoot
 $vendor = Join-Path $root "third_party\ZeroTierOne"
 $jniLibs = Join-Path $root "core\src\main\jniLibs"
+
+# The NDK toolchain chokes on non-ASCII paths (clang receives a mangled file
+# name), so fail early with a clear message instead of a cryptic one.
+if ($root -match '[^\x00-\x7F]') {
+    throw "Project path contains non-ASCII characters ($root). Build from an ASCII path, e.g. D:\KokaZero."
+}
 
 if (-not $Ndk) {
     throw "Android NDK path is required. Pass -Ndk or set ANDROID_NDK_HOME."
@@ -44,14 +61,14 @@ if (-not (Test-Path $toolchain)) {
 }
 
 if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
-    throw "cmake is not in PATH. Install it with Android Studio (SDK Tools > CMake) or from cmake.org."
+    throw "cmake is not in PATH. Install it with Android Studio (SDK Tools > CMake) or add <sdk>\cmake\<ver>\bin to PATH."
 }
 
 if (-not $SkipFetch -and -not (Test-Path (Join-Path $vendor "node\Node.cpp"))) {
-    Write-Host "Fetching ZeroTierOne $Tag ..." -ForegroundColor Cyan
+    Write-Host "Fetching ZeroTierOne $Ref ..." -ForegroundColor Cyan
     if (Test-Path $vendor) { Remove-Item -Recurse -Force $vendor }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $vendor) | Out-Null
-    git clone --depth 1 --branch $Tag https://github.com/zerotier/ZeroTierOne.git $vendor
+    git clone --depth 1 --branch $Ref https://github.com/zerotier/ZeroTierOne.git $vendor
     if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
 }
 
@@ -70,7 +87,7 @@ foreach ($arch in $Abi) {
         "-G", "Ninja",
         "-DCMAKE_TOOLCHAIN_FILE=$toolchain",
         "-DANDROID_ABI=$arch",
-        "-DANDROID_PLATFORM=android$MinSdk",
+        "-DANDROID_PLATFORM=$MinSdk",
         "-DCMAKE_BUILD_TYPE=Release",
         "-DZT_SOURCE_DIR=$vendor",
         "-DANDROID_STL=c++_shared"
@@ -89,9 +106,8 @@ foreach ($arch in $Abi) {
     $targetDir = Join-Path $jniLibs $arch
     New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
     Copy-Item $candidates[0].FullName (Join-Path $targetDir "libZeroTierOneJNI.so") -Force
-    Write-Host "  -> $targetDir\libZeroTierOneJNI.so" -ForegroundColor Green
+    Write-Host ("  -> {0} ({1:N1} MB)" -f $targetDir, ($candidates[0].Length / 1MB)) -ForegroundColor Green
 }
 
 Write-Host ""
 Write-Host "Done. Rebuild the app: .\gradlew :app:assembleDebug" -ForegroundColor Green
-

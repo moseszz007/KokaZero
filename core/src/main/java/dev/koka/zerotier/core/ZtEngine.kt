@@ -1,4 +1,4 @@
-﻿package dev.koka.zerotier.core
+package dev.koka.zerotier.core
 
 import android.os.SystemClock
 import android.util.Log
