@@ -1,0 +1,268 @@
+package dev.koka.zerotier.vpn
+
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import com.zerotier.sdk.VirtualNetworkConfig
+import dev.koka.zerotier.core.NetworkRecord
+import dev.koka.zerotier.core.ZtEngine
+import dev.koka.zerotier.core.ZtFrame
+import dev.koka.zerotier.core.ipv4ToLong
+import dev.koka.zerotier.core.prefixLength
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.Inet4Address
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Bridges the Android TUN device and the ZeroTier node.
+ *
+ * Android gives us a layer-3 device, ZeroTier speaks layer 2, so:
+ *  - outgoing IP packets are matched against the managed routes (longest
+ *    prefix wins) to pick the owning network, then ARP-resolved to a peer MAC;
+ *  - incoming frames are stripped of their L2 header and written to the TUN;
+ *  - ARP requests for our own addresses are answered on behalf of the kernel,
+ *    because a VpnService TUN interface does not do ARP itself.
+ *
+ * IPv6 is intentionally not routed yet: it needs NDP proxying, see docs/ROADMAP.md.
+ */
+class TunBridge(
+    private val engine: ZtEngine,
+    private val tun: ParcelFileDescriptor,
+    private val mtu: Int,
+    networks: List<Pair<NetworkRecord, VirtualNetworkConfig>>,
+) : AutoCloseable {
+
+    private class NetState(
+        val nwid: Long,
+        val mac: Long,
+        val ips: List<Long>,
+    )
+
+    private data class RouteEntry(
+        val nwid: Long,
+        val mac: Long,
+        val network: Long,
+        val prefix: Int,
+    )
+
+    private val input = FileInputStream(tun.fileDescriptor)
+    private val output = FileOutputStream(tun.fileDescriptor)
+    private val writeLock = Any()
+
+    private val running = AtomicBoolean(true)
+    private val readThread = Thread(::readLoop, "koka-tun-read")
+
+    private val nets: List<NetState> = networks.map { (_, config) ->
+        NetState(
+            nwid = config.nwid,
+            mac = config.mac,
+            ips = config.assignedAddresses.orEmpty()
+                .mapNotNull { it.address }
+                .filterIsInstance<Inet4Address>()
+                .map { ipv4ToLong(it) },
+        )
+    }
+
+    private val netsByNwid: Map<Long, NetState> = nets.associateBy { it.nwid }
+
+    private val routes: List<RouteEntry> = networks
+        .flatMap { (_, config) ->
+            config.routes.orEmpty()
+                .filter { it.isActive && it.target?.address is Inet4Address }
+                .map { route ->
+                    val prefix = route.target.prefixLength(24)
+                    RouteEntry(
+                        nwid = config.nwid,
+                        mac = config.mac,
+                        network = ipv4ToLong(route.target!!.address) and mask(prefix),
+                        prefix = prefix,
+                    )
+                }
+        }
+        .sortedByDescending { it.prefix }
+
+    private val arpCache = ConcurrentHashMap<Long, Long>()
+    private val arpRequestedAt = ConcurrentHashMap<Long, Long>()
+
+    init {
+        readThread.isDaemon = true
+        readThread.start()
+    }
+
+    /** Called from a ZeroTier native thread for every frame received from a peer. */
+    fun onFrame(frame: ZtFrame) {
+        if (!running.get()) return
+        when (frame.etherType) {
+            ETH_IPV4 -> writeToTun(frame.data)
+            ETH_IPV6 -> Unit // not routed yet
+            ETH_ARP -> handleArp(frame)
+            else -> Unit
+        }
+    }
+
+    private fun readLoop() {
+        val buffer = ByteArray(mtu.coerceAtLeast(1280) + 64)
+        while (running.get()) {
+            val read = try {
+                input.read(buffer)
+            } catch (e: IOException) {
+                if (running.get()) Log.w(TAG, "TUN read failed", e)
+                return
+            }
+            if (read <= 0) continue
+            val packet = buffer.copyOf(read)
+            try {
+                handleTunPacket(packet)
+            } catch (t: Throwable) {
+                Log.w(TAG, "dropping malformed TUN packet", t)
+            }
+        }
+    }
+
+    private fun handleTunPacket(packet: ByteArray) {
+        if (packet.size < 20) return
+        val version = (packet[0].toInt() shr 4) and 0x0f
+        if (version != 4) return
+        val dst = readInt(packet, 16)
+        val route = lookup(dst) ?: return
+
+        val destMac = arpCache[dst]
+        if (destMac == null) {
+            requestArp(route, dst)
+            return
+        }
+        engine.injectFrame(route.nwid, route.mac, destMac, ETH_IPV4, 0, packet)
+    }
+
+    private fun lookup(address: Long): RouteEntry? {
+        for (entry in routes) {
+            if (address and mask(entry.prefix) == entry.network) return entry
+        }
+        return null
+    }
+
+    private fun requestArp(route: RouteEntry, target: Long) {
+        val now = System.currentTimeMillis()
+        val last = arpRequestedAt[target]
+        if (last != null && now - last < ARP_RETRY_MS) return
+        arpRequestedAt[target] = now
+
+        val net = netsByNwid[route.nwid] ?: return
+        val sourceIp = net.ips.firstOrNull() ?: return
+        val payload = buildArp(ARP_REQUEST, net.mac, sourceIp, BROADCAST_MAC, target)
+        engine.injectFrame(route.nwid, net.mac, BROADCAST_MAC, ETH_ARP, 0, payload)
+    }
+
+    private fun handleArp(frame: ZtFrame) {
+        val data = frame.data
+        if (data.size < ARP_LENGTH) return
+        val operation = readShort(data, 6)
+        val senderMac = readMac(data, 8)
+        val senderIp = readInt(data, 14)
+        val targetIp = readInt(data, 24)
+        val net = netsByNwid[frame.nwid] ?: return
+
+        when (operation) {
+            ARP_REPLY -> arpCache[senderIp] = senderMac
+
+            ARP_REQUEST -> {
+                if (net.ips.contains(targetIp)) {
+                    val reply = buildArp(ARP_REPLY, net.mac, targetIp, senderMac, senderIp)
+                    engine.injectFrame(frame.nwid, net.mac, senderMac, ETH_ARP, 0, reply)
+                }
+            }
+        }
+    }
+
+    private fun writeToTun(packet: ByteArray) {
+        synchronized(writeLock) {
+            try {
+                output.write(packet)
+            } catch (e: IOException) {
+                if (running.get()) Log.w(TAG, "TUN write failed", e)
+            }
+        }
+    }
+
+    override fun close() {
+        running.set(false)
+        runCatching { readThread.interrupt() }
+        runCatching { input.close() }
+        runCatching { output.close() }
+        runCatching { tun.close() }
+        arpCache.clear()
+    }
+
+    private companion object {
+        const val TAG = "KokaTun"
+
+        const val ETH_IPV4 = 0x0800
+        const val ETH_ARP = 0x0806
+        const val ETH_IPV6 = 0x86dd
+
+        const val ARP_REQUEST = 1
+        const val ARP_REPLY = 2
+        const val ARP_LENGTH = 28
+        const val BROADCAST_MAC = 0xffffffffffffL
+
+        const val ARP_RETRY_MS = 1_000L
+
+        fun mask(prefix: Int): Long =
+            if (prefix <= 0) 0L else (0xffffffffL shl (32 - prefix)) and 0xffffffffL
+
+        fun readInt(data: ByteArray, offset: Int): Long =
+            ((data[offset].toLong() and 0xff) shl 24) or
+                ((data[offset + 1].toLong() and 0xff) shl 16) or
+                ((data[offset + 2].toLong() and 0xff) shl 8) or
+                (data[offset + 3].toLong() and 0xff)
+
+        fun readShort(data: ByteArray, offset: Int): Int =
+            ((data[offset].toInt() and 0xff) shl 8) or (data[offset + 1].toInt() and 0xff)
+
+        fun readMac(data: ByteArray, offset: Int): Long {
+            var value = 0L
+            for (i in 0 until 6) {
+                value = (value shl 8) or (data[offset + i].toLong() and 0xff)
+            }
+            return value
+        }
+
+        fun buildArp(
+            operation: Int,
+            sourceMac: Long,
+            sourceIp: Long,
+            destMac: Long,
+            destIp: Long,
+        ): ByteArray {
+            val out = ByteArray(ARP_LENGTH)
+            out[0] = 0
+            out[1] = 1 // Ethernet
+            out[2] = 0x08
+            out[3] = 0x00 // IPv4
+            out[4] = 6
+            out[5] = 4
+            out[6] = ((operation shr 8) and 0xff).toByte()
+            out[7] = (operation and 0xff).toByte()
+            writeMac(out, 8, sourceMac)
+            writeInt(out, 14, sourceIp)
+            writeMac(out, 18, destMac)
+            writeInt(out, 24, destIp)
+            return out
+        }
+
+        fun writeMac(out: ByteArray, offset: Int, mac: Long) {
+            for (i in 0 until 6) {
+                out[offset + i] = ((mac shr (8 * (5 - i))) and 0xff).toByte()
+            }
+        }
+
+        fun writeInt(out: ByteArray, offset: Int, value: Long) {
+            out[offset] = ((value shr 24) and 0xff).toByte()
+            out[offset + 1] = ((value shr 16) and 0xff).toByte()
+            out[offset + 2] = ((value shr 8) and 0xff).toByte()
+            out[offset + 3] = (value and 0xff).toByte()
+        }
+    }
+}

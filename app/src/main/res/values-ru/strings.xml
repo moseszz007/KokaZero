@@ -1,0 +1,97 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KokaZero</string>
+    <string name="tagline">Сеть без границ</string>
+
+    <string name="status_connected">Подключено</string>
+    <string name="status_connecting">Подключение…</string>
+    <string name="status_off">Отключено</string>
+    <string name="status_error">Ошибка подключения</string>
+
+    <string name="action_connect">Подключить</string>
+    <string name="action_disconnect">Отключить</string>
+    <string name="action_add_network">Добавить сеть</string>
+    <string name="action_settings">Настройки</string>
+    <string name="action_back">Назад</string>
+    <string name="action_copy">Копировать</string>
+    <string name="action_paste">Вставить</string>
+    <string name="action_remove">Удалить</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_open">Открыть</string>
+
+    <string name="home_networks">Сети</string>
+    <string name="home_no_networks">Пока нет сетей</string>
+    <string name="home_no_networks_hint">Подключитесь к сети ZeroTier по её 16-значному ID.</string>
+
+    <string name="node_address">Адрес узла</string>
+    <string name="node_online">В сети</string>
+    <string name="node_offline">Не в сети</string>
+    <string name="node_peers">Узлы</string>
+    <string name="node_traffic_up">Отдано</string>
+    <string name="node_traffic_down">Принято</string>
+
+    <string name="network_add_title">Добавить сеть</string>
+    <string name="network_add_subtitle">Вставьте ID сети из ZeroTier Central или вашего контроллера.</string>
+    <string name="network_add_hint">16 hex-символов</string>
+    <string name="network_add_error_format">Это не похоже на ID сети</string>
+    <string name="network_add_error_exists">Такая сеть уже есть в списке</string>
+
+    <string name="details_title">Сеть</string>
+    <string name="details_status">Статус</string>
+    <string name="details_ip">Адреса</string>
+    <string name="details_routes">Маршруты</string>
+    <string name="details_dns">DNS</string>
+    <string name="details_mtu">MTU</string>
+    <string name="details_mac">MAC</string>
+    <string name="details_type">Тип</string>
+    <string name="details_private">Приватная</string>
+    <string name="details_public">Публичная</string>
+    <string name="details_revision">Ревизия конфигурации</string>
+    <string name="details_options">Маршрутизация</string>
+    <string name="details_allow_managed">Использовать адреса и маршруты сети</string>
+    <string name="details_allow_dns">Использовать DNS сети</string>
+    <string name="details_allow_global">Разрешить глобальные маршруты</string>
+    <string name="details_allow_default">Весь трафик через эту сеть</string>
+    <string name="details_rename">Переименовать</string>
+    <string name="details_name_hint">Название сети</string>
+
+    <string name="settings_title">Настройки</string>
+    <string name="settings_general">Общие</string>
+    <string name="settings_start_boot">Запускать при загрузке</string>
+    <string name="settings_start_boot_desc">Автоматически поднимать туннель после перезагрузки</string>
+    <string name="settings_notification">Трафик в уведомлении</string>
+    <string name="settings_notification_desc">Показывать счётчики пакетов в постоянном уведомлении</string>
+    <string name="settings_theme">Оформление</string>
+    <string name="theme_dark">Тёмное</string>
+    <string name="theme_light">Светлое</string>
+    <string name="theme_system">Системное</string>
+    <string name="settings_node">Идентичность</string>
+    <string name="settings_wipe">Сбросить идентичность</string>
+    <string name="settings_wipe_desc">Удаляет адрес узла и все локальные данные сетей</string>
+    <string name="settings_wipe_confirm">Сбросить идентичность?</string>
+    <string name="settings_wipe_confirm_body">Узел получит новый адрес, и его нужно будет заново авторизовать во всех сетях.</string>
+    <string name="settings_about">О приложении</string>
+    <string name="settings_version">Версия</string>
+
+    <string name="about_title">О KokaZero</string>
+    <string name="about_body">KokaZero — независимый клиент ZeroTier с открытым кодом и полноценным интерфейсом для Android TV.</string>
+    <string name="about_license">Распространяется по лицензии Mozilla Public License 2.0</string>
+    <string name="about_disclaimer">Проект не связан с ZeroTier, Inc., не поддерживается и не одобрен ею. ZeroTier — торговая марка правообладателя. Движок ZeroTier используется по лицензии MPL-2.0.</string>
+
+    <string name="tv_hint">Пульт: стрелки — навигация, OK — выбор, BACK — назад.</string>
+    <string name="tv_connect">Подключить</string>
+    <string name="tv_disconnect">Отключить</string>
+
+    <string name="copied">Скопировано</string>
+    <string name="removed">Сеть удалена</string>
+
+    <string name="core_missing_title">Ядро не собрано</string>
+    <string name="core_missing_body">Соберите libZeroTierOneJNI.so через scripts/build-native.ps1 и пересоберите приложение. Остальная часть интерфейса уже работает.</string>
+
+    <string name="home_routed_networks">Маршрутизируется сетей: %1$d</string>
+    <string name="details_remove_body">Сеть будет удалена с этого устройства. Её можно добавить снова по тому же ID.</string>
+    <string name="state_enabled">включена</string>
+    <string name="state_disabled">выключена</string>
+    <string name="state_offline">не в сети</string>
+</resources>

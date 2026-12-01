@@ -1,0 +1,159 @@
+package dev.koka.zerotier.ui
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.koka.zerotier.core.KokaPrefs
+import dev.koka.zerotier.core.KokaSettings
+import dev.koka.zerotier.core.NetworkRecord
+import dev.koka.zerotier.core.NetworkView
+import dev.koka.zerotier.core.TrafficStats
+import dev.koka.zerotier.core.TunnelPhase
+import dev.koka.zerotier.core.ZtDataStore
+import dev.koka.zerotier.core.parseNwid
+import dev.koka.zerotier.vpn.KokaVpnService
+import dev.koka.zerotier.vpn.TunnelBus
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class NetworkRow(
+    val record: NetworkRecord,
+    val runtime: NetworkView?,
+) {
+    val online: Boolean get() = runtime?.ok == true
+    val address: String get() = runtime?.ips?.firstOrNull().orEmpty()
+}
+
+data class UiState(
+    val phase: TunnelPhase = TunnelPhase.OFF,
+    val error: String? = null,
+    val nodeAddress: String = "",
+    val online: Boolean = false,
+    val peers: Int = 0,
+    val traffic: TrafficStats = TrafficStats(),
+    val networks: List<NetworkRow> = emptyList(),
+    val settings: KokaSettings = KokaSettings(),
+    val coreAvailable: Boolean = true,
+    val coreError: String? = null,
+) {
+    val connecting: Boolean get() = phase == TunnelPhase.CONNECTING
+    val connected: Boolean get() = phase == TunnelPhase.ON
+}
+
+enum class AddNetworkResult { ADDED, INVALID, DUPLICATE }
+
+class KokaViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = KokaPrefs(application)
+    private val store = ZtDataStore(File(application.filesDir, "zerotier"))
+
+    private val records = MutableStateFlow(prefs.networks())
+    private val settings = MutableStateFlow(prefs.settings())
+    private val identity = MutableStateFlow(store.nodeAddress().orEmpty())
+
+    val state: StateFlow<UiState> = combine(
+        TunnelBus.state,
+        records,
+        settings,
+        identity,
+    ) { tunnel, saved, config, nodeId ->
+        UiState(
+            phase = tunnel.phase,
+            error = tunnel.error,
+            nodeAddress = tunnel.node.address.ifBlank { nodeId },
+            online = tunnel.node.online,
+            peers = tunnel.node.peers,
+            traffic = tunnel.traffic,
+            networks = saved
+                .map { record -> NetworkRow(record, tunnel.networks.firstOrNull { it.nwid == record.nwid }) }
+                .sortedBy { it.record.addedAt },
+            settings = config,
+            coreAvailable = tunnel.node.available,
+            coreError = tunnel.node.error,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = UiState(
+            phase = TunnelBus.phase.value,
+            networks = prefs.networks().map { NetworkRow(it, null) },
+            settings = prefs.settings(),
+            nodeAddress = store.nodeAddress().orEmpty(),
+            coreAvailable = com.zerotier.sdk.Node.isAvailable,
+            coreError = com.zerotier.sdk.Node.loadError,
+        ),
+    )
+
+    fun addNetwork(raw: String): AddNetworkResult {
+        val nwid = parseNwid(raw) ?: return AddNetworkResult.INVALID
+        if (prefs.networks().any { it.nwid == nwid }) return AddNetworkResult.DUPLICATE
+        prefs.addNetwork(nwid)
+        refresh()
+        restartIfRunning()
+        return AddNetworkResult.ADDED
+    }
+
+    fun removeNetwork(nwid: Long) {
+        prefs.removeNetwork(nwid)
+        refresh()
+        restartIfRunning()
+    }
+
+    fun setEnabled(nwid: Long, enabled: Boolean) {
+        prefs.updateNetwork(nwid) { it.copy(enabled = enabled) }
+        refresh()
+        restartIfRunning()
+    }
+
+    fun rename(nwid: Long, label: String) {
+        prefs.updateNetwork(nwid) { it.copy(label = label.trim()) }
+        refresh()
+    }
+
+    fun updateOptions(nwid: Long, transform: (NetworkRecord) -> NetworkRecord) {
+        prefs.updateNetwork(nwid, transform)
+        refresh()
+        restartIfRunning()
+    }
+
+    fun saveSettings(settings: KokaSettings) {
+        this.settings.value = settings
+        prefs.saveSettings(settings)
+    }
+
+    fun wipeIdentity() {
+        viewModelScope.launch {
+            runCatching {
+                KokaVpnService.stop(getApplication())
+            }
+            store.wipe()
+            identity.value = ""
+            Log.i(TAG, "identity wiped")
+        }
+    }
+
+    fun refreshIdentity() {
+        identity.value = store.nodeAddress().orEmpty()
+    }
+
+    private fun refresh() {
+        records.value = prefs.networks()
+    }
+
+    private fun restartIfRunning() {
+        val app = getApplication<Application>()
+        if (TunnelBus.serviceRunning.value && TunnelBus.phase.value != TunnelPhase.ERROR) {
+            runCatching { KokaVpnService.restart(app) }
+        }
+    }
+
+    private companion object {
+        const val TAG = "KokaViewModel"
+    }
+}

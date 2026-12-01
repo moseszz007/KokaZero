@@ -1,0 +1,26 @@
+# Gradle
+.gradle/
+build/
+*/build/
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Native build outputs
+build-native/
+third_party/
+core/src/main/jniLibs/*/*.so
+
+# Keystores and secrets
+*.jks
+*.keystore
+keystore.properties
+
+# OS noise
+.DS_Store
+Thumbs.db

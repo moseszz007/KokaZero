@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="koka_connecting">Connecting to the mesh…</string>
+    <string name="koka_connected_networks">%1$d network(s) routed</string>
+    <string name="koka_core_missing">The ZeroTier core library is not bundled in this build</string>
+    <string name="koka_node_failed">Cannot start the ZeroTier node (%1$s)</string>
+    <string name="koka_tun_failed">Cannot establish the VPN interface</string>
+
+    <string name="koka_status_requesting">waiting for configuration</string>
+    <string name="koka_status_ok">connected</string>
+    <string name="koka_status_denied">access denied</string>
+    <string name="koka_status_not_found">network not found</string>
+    <string name="koka_status_port_error">port error</string>
+    <string name="koka_status_client_old">client too old</string>
+    <string name="koka_status_auth">authentication required</string>
+    <string name="koka_status_unknown">unknown state</string>
+
+    <string name="channel_tunnel">Tunnel</string>
+    <string name="channel_tunnel_description">Persistent status of the KokaZero VPN tunnel</string>
+    <string name="action_disconnect">Disconnect</string>
+</resources>

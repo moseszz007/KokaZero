@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="koka_connecting">Подключение к сети…</string>
+    <string name="koka_connected_networks">Сетей подключено: %1$d</string>
+    <string name="koka_core_missing">Ядро ZeroTier не собрано в этой сборке</string>
+    <string name="koka_node_failed">Не удалось запустить узел ZeroTier (%1$s)</string>
+    <string name="koka_tun_failed">Не удалось создать VPN-интерфейс</string>
+
+    <string name="koka_status_requesting">ожидание конфигурации</string>
+    <string name="koka_status_ok">подключено</string>
+    <string name="koka_status_denied">доступ запрещён</string>
+    <string name="koka_status_not_found">сеть не найдена</string>
+    <string name="koka_status_port_error">ошибка порта</string>
+    <string name="koka_status_client_old">клиент устарел</string>
+    <string name="koka_status_auth">требуется авторизация</string>
+    <string name="koka_status_unknown">неизвестное состояние</string>
+
+    <string name="channel_tunnel">Туннель</string>
+    <string name="channel_tunnel_description">Постоянный статус VPN-туннеля KokaZero</string>
+    <string name="action_disconnect">Отключить</string>
+</resources>

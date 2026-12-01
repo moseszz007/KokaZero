@@ -1,0 +1,33 @@
+KokaZero
+Copyright (c) 2026 KokaZero contributors
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+---
+
+Third party components
+======================
+
+ZeroTier One engine and the com.zerotier.sdk JNI wrapper
+  Source: https://github.com/zerotier/ZeroTierOne
+  License: Mozilla Public License 2.0 (agent code: node/, osdep/, service/,
+           java/). The network controller lives in nonfree/ and is NOT used
+           or redistributed by KokaZero.
+  Notes: KokaZero links the engine as a shared library built from upstream
+         sources by scripts/build-native.ps1. The JNI bridge
+         (libZeroTierOneJNI.so) is compiled from java/jni/*.cpp of the same
+         repository. No changes are made to the upstream sources.
+
+AndroidX / Jetpack Compose / Kotlin
+  License: Apache License 2.0
+
+---
+
+Trademarks
+==========
+
+ZeroTier is a trademark of ZeroTier, Inc. KokaZero is an independent project.
+It is not affiliated with, endorsed by, sponsored by or otherwise supported by
+ZeroTier, Inc. The name "ZeroTier" is used only to describe interoperability.

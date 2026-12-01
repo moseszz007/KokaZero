@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV launcher banner, 320x180. Replace with a designed bitmap for
+     Play Store submissions; this vector is good enough for sideloading. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:angle="45"
+                android:endColor="#FF0B1220"
+                android:startColor="#FF0E2A2A"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- mesh glyph -->
+    <path
+        android:pathData="M76,56 L52,104 M76,56 L100,104 M52,110 L100,110"
+        android:strokeColor="#FF34E5A8"
+        android:strokeLineCap="round"
+        android:strokeWidth="6" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M76,44a12,12 0 1,0 0.1,0z" />
+    <path
+        android:fillColor="#FF34E5A8"
+        android:pathData="M52,92a12,12 0 1,0 0.1,0z" />
+    <path
+        android:fillColor="#FF7C8CFF"
+        android:pathData="M100,92a12,12 0 1,0 0.1,0z" />
+
+    <!-- K -->
+    <path
+        android:fillColor="#FFE9F1F7"
+        android:pathData="M140,58h10v64h-10z" />
+    <path
+        android:fillColor="#FFE9F1F7"
+        android:pathData="M152,90l22,-32h12l-22,32z" />
+    <path
+        android:fillColor="#FFE9F1F7"
+        android:pathData="M152,90l22,32h-12l-22,-32z" />
+
+    <!-- Z -->
+    <path
+        android:fillColor="#FFE9F1F7"
+        android:pathData="M196,58h44v9h-44z" />
+    <path
+        android:fillColor="#FFE9F1F7"
+        android:pathData="M236,67l-40,46v9l44,-51z" />
+    <path
+        android:fillColor="#FFE9F1F7"
+        android:pathData="M196,113h44v9h-44z" />
+
+    <path
+        android:fillColor="#FF34E5A8"
+        android:pathData="M140,132h100v4h-100z" />
+</vector>
