@@ -27,9 +27,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,14 +59,20 @@ fun DetailsScreen(
     onUpdateRecord: ((NetworkRecord) -> NetworkRecord) -> Unit,
     onRemove: () -> Unit,
 ) {
-    val row: NetworkRow = state.networks.firstOrNull { it.record.nwid == nwid } ?: return
-    var showRename by remember { mutableStateOf(false) }
-    var showRemove by remember { mutableStateOf(false) }
+    val row: NetworkRow? = state.networks.firstOrNull { it.record.nwid == nwid }
+    if (row == null) {
+        // Removed while this screen is on top: leave instead of rendering a blank page.
+        LaunchedEffect(nwid) { onBack() }
+        Box(Modifier.fillMaxSize().background(Koka.background))
+        return
+    }
+    var showRename by rememberSaveable { mutableStateOf(false) }
+    var showRemove by rememberSaveable { mutableStateOf(false) }
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Koka.Background),
+            .background(Koka.background),
     ) {
         Column(
             Modifier
@@ -83,11 +91,11 @@ fun DetailsScreen(
             ) {
                 StatusPill(
                     text = row.runtime?.statusText ?: stringResource(R.string.state_offline),
-                    color = if (row.online) Koka.Mint else Koka.Muted,
+                    color = if (row.online) Koka.mint else Koka.muted,
                 )
                 StatusPill(
                     text = stringResource(if (row.record.enabled) R.string.state_enabled else R.string.state_disabled),
-                    color = if (row.record.enabled) Koka.Periwinkle else Koka.Muted,
+                    color = if (row.record.enabled) Koka.periwinkle else Koka.muted,
                 )
             }
 
@@ -97,15 +105,23 @@ fun DetailsScreen(
                 InfoRow(stringResource(R.string.details_ip), row.runtime?.ips?.joinToString(", ").orEmpty().ifBlank { "—" }, mono = true)
                 InfoRow(stringResource(R.string.details_routes), row.runtime?.routes?.joinToString(", ").orEmpty().ifBlank { "—" }, mono = true)
                 InfoRow(stringResource(R.string.details_dns), row.runtime?.dns?.joinToString(", ").orEmpty().ifBlank { "—" }, mono = true)
-                InfoRow(stringResource(R.string.details_mtu), (row.runtime?.mtu ?: 0).toString())
+                InfoRow(
+                    stringResource(R.string.details_mtu),
+                    row.runtime?.mtu?.takeIf { it > 0 }?.toString() ?: "—",
+                )
                 InfoRow(stringResource(R.string.details_mac), row.runtime?.mac.orEmpty().ifBlank { "—" }, mono = true)
                 InfoRow(
                     stringResource(R.string.details_type),
-                    stringResource(
-                        if (row.runtime?.isPrivate == false) R.string.details_public else R.string.details_private,
-                    ),
+                    row.runtime?.let {
+                        stringResource(
+                            if (it.isPrivate) R.string.details_private else R.string.details_public,
+                        )
+                    } ?: "—",
                 )
-                InfoRow(stringResource(R.string.details_revision), (row.runtime?.netconfRevision ?: 0L).toString())
+                InfoRow(
+                    stringResource(R.string.details_revision),
+                    row.runtime?.let { it.netconfRevision.toString() } ?: "—",
+                )
             }
 
             SectionHeader(
@@ -150,23 +166,23 @@ fun DetailsScreen(
                     onClick = { showRename = true },
                     modifier = Modifier.weight(1f).height(50.dp),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Koka.Outline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Koka.OnSurface),
+                    border = BorderStroke(1.dp, Koka.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Koka.onSurface),
                 ) { Text(stringResource(R.string.details_rename)) }
 
                 OutlinedButton(
                     onClick = { showRemove = true },
                     modifier = Modifier.weight(1f).height(50.dp),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Koka.Danger.copy(alpha = 0.5f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Koka.Danger),
+                    border = BorderStroke(1.dp, Koka.danger.copy(alpha = 0.5f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Koka.danger),
                 ) { Text(stringResource(R.string.action_remove)) }
             }
         }
     }
 
     if (showRename) {
-        var text by remember { mutableStateOf(row.record.label) }
+        var text by rememberSaveable { mutableStateOf(row.record.label) }
         AlertDialog(
             onDismissRequest = { showRename = false },
             confirmButton = {
@@ -188,8 +204,8 @@ fun DetailsScreen(
                     singleLine = true,
                     placeholder = { Text(stringResource(R.string.details_name_hint)) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Koka.Mint,
-                        unfocusedBorderColor = Koka.Outline,
+                        focusedBorderColor = Koka.mint,
+                        unfocusedBorderColor = Koka.outline,
                     ),
                 )
             },
@@ -203,7 +219,7 @@ fun DetailsScreen(
                 TextButton(onClick = {
                     showRemove = false
                     onRemove()
-                }) { Text(stringResource(R.string.action_remove), color = Koka.Danger) }
+                }) { Text(stringResource(R.string.action_remove), color = Koka.danger) }
             },
             dismissButton = {
                 TextButton(onClick = { showRemove = false }) {
@@ -223,8 +239,8 @@ private fun Panel(content: @Composable () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
         shape = RoundedCornerShape(20.dp),
-        color = Koka.Surface,
-        border = BorderStroke(1.dp, Koka.Outline),
+        color = Koka.surface,
+        border = BorderStroke(1.dp, Koka.outline),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { content() }
     }
@@ -245,17 +261,17 @@ private fun OptionRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
-            color = Koka.OnSurface,
+            color = Koka.onSurface,
             modifier = Modifier.weight(1f),
         )
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Koka.Background,
-                checkedTrackColor = Koka.Mint,
-                uncheckedThumbColor = Koka.Muted,
-                uncheckedTrackColor = Koka.SurfaceHigh,
+                checkedThumbColor = Koka.background,
+                checkedTrackColor = Koka.mint,
+                uncheckedThumbColor = Koka.muted,
+                uncheckedTrackColor = Koka.surfaceHigh,
             ),
         )
     }

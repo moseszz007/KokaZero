@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,9 +52,12 @@ import dev.koka.zerotier.ui.theme.MonoStyle
 fun MeshMark(
     modifier: Modifier = Modifier,
     size: androidx.compose.ui.unit.Dp = 28.dp,
-    nodeColor: Color = Color.White,
-    linkColor: Color = Koka.Mint,
+    nodeColor: Color = MaterialTheme.colorScheme.onSurface,
+    linkColor: Color = Koka.mint,
 ) {
+    val leftColor = Koka.mint
+    val rightColor = Koka.periwinkle
+
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -67,8 +71,8 @@ fun MeshMark(
         drawLine(linkColor.copy(alpha = 0.7f), left, right, strokeWidth = w * 0.08f)
 
         drawCircle(nodeColor, radius = r, center = top)
-        drawCircle(Koka.Mint, radius = r * 0.9f, center = left)
-        drawCircle(Koka.Periwinkle, radius = r * 0.9f, center = right)
+        drawCircle(leftColor, radius = r * 0.9f, center = left)
+        drawCircle(rightColor, radius = r * 0.9f, center = right)
     }
 }
 
@@ -100,6 +104,7 @@ fun StatusPill(
                 style = MaterialTheme.typography.labelMedium,
                 color = color,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -118,14 +123,14 @@ fun SectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = Koka.Muted,
+            color = Koka.muted,
         )
         Spacer(Modifier.width(12.dp))
         Box(
             Modifier
                 .weight(1f)
                 .height(1.dp)
-                .background(Koka.Outline),
+                .background(Koka.outline),
         )
         if (action != null) {
             Spacer(Modifier.width(12.dp))
@@ -151,8 +156,8 @@ fun KokaTopBar(
             IconButton(onClick = onBack) {
                 Icon(
                     painter = painterResource(R.drawable.ic_back),
-                    contentDescription = "back",
-                    tint = Koka.OnSurface,
+                    contentDescription = stringResource(R.string.action_back),
+                    tint = Koka.onSurface,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -166,7 +171,7 @@ fun KokaTopBar(
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                color = Koka.OnSurface,
+                color = Koka.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -174,7 +179,7 @@ fun KokaTopBar(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Koka.Muted,
+                    color = Koka.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -200,13 +205,13 @@ fun InfoRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = Koka.Muted,
+            color = Koka.muted,
             modifier = Modifier.width(120.dp),
         )
         Text(
             text = value,
             style = if (mono) MonoStyle else MaterialTheme.typography.bodyLarge,
-            color = Koka.OnSurface,
+            color = Koka.onSurface,
             modifier = Modifier.weight(1f),
         )
     }
@@ -217,20 +222,20 @@ fun InfoRow(
 fun GlowPanel(
     modifier: Modifier = Modifier,
     brush: Brush = Brush.linearGradient(
-        listOf(Koka.Mint.copy(alpha = 0.55f), Koka.Periwinkle.copy(alpha = 0.45f)),
+        listOf(Koka.mint.copy(alpha = 0.55f), Koka.periwinkle.copy(alpha = 0.45f)),
     ),
     content: @Composable () -> Unit,
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
-        color = Koka.Surface,
+        color = Koka.surface,
         border = BorderStroke(1.dp, brush),
     ) {
         Column(
             Modifier.background(
                 Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.05f), Color.Transparent),
+                    listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), Color.Transparent),
                 ),
             ),
         ) {
@@ -245,12 +250,13 @@ fun PowerOrb(
     connecting: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val accent by animateColorAsState(
         targetValue = when {
-            connected -> Koka.Mint
-            connecting -> Koka.Warning
-            else -> Koka.Muted
+            connected -> Koka.mint
+            connecting -> Koka.warning
+            else -> Koka.muted
         },
         label = "orbColor",
     )
@@ -287,18 +293,22 @@ fun PowerOrb(
                 .clip(CircleShape)
                 .background(
                     if (connected) {
-                        Brush.linearGradient(listOf(Koka.Mint, Color(0xFF63D6FF), Koka.Periwinkle))
+                        Brush.linearGradient(listOf(Koka.mint, Color(0xFF63D6FF), Koka.periwinkle))
                     } else {
-                        Brush.linearGradient(listOf(Koka.SurfaceHigh, Koka.Surface))
+                        Brush.linearGradient(listOf(Koka.surfaceHigh, Koka.surface))
                     },
                 )
-                .clickable(onClick = onClick),
+                .clickable(enabled = enabled, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_power),
-                contentDescription = null,
-                tint = if (connected) Color(0xFF00261A) else accent,
+                contentDescription = stringResource(R.string.action_connect),
+                tint = when {
+                    connected -> MaterialTheme.colorScheme.onPrimary
+                    enabled -> accent
+                    else -> Koka.outline
+                },
                 modifier = Modifier.size(56.dp),
             )
         }
@@ -310,16 +320,16 @@ fun ValueChip(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.05f))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = Koka.Muted)
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = Koka.muted)
         Spacer(Modifier.height(2.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            color = Koka.OnSurface,
+            color = Koka.onSurface,
         )
     }
 }

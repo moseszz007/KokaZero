@@ -20,13 +20,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 
 data class NetworkRow(
     val record: NetworkRecord,
     val runtime: NetworkView?,
 ) {
-    val online: Boolean get() = runtime?.ok == true
+    val online: Boolean get() = record.enabled && runtime?.ok == true
     val address: String get() = runtime?.ips?.firstOrNull().orEmpty()
 }
 
@@ -127,15 +129,36 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
         prefs.saveSettings(settings)
     }
 
+    /**
+     * Applies a change to the *stored* settings instead of the snapshot the UI
+     * rendered, so two quick taps cannot drop one of them.
+     */
+    fun changeSettings(transform: (KokaSettings) -> KokaSettings) {
+        val next = transform(prefs.settings())
+        settings.value = next
+        prefs.saveSettings(next)
+    }
+
     fun wipeIdentity() {
         viewModelScope.launch {
-            runCatching {
-                KokaVpnService.stop(getApplication())
+            if (TunnelBus.serviceRunning.value) {
+                runCatching { KokaVpnService.stop(getApplication()) }
+                // The node keeps its identity in native memory and rewrites the
+                // files on shutdown, so wait until the service is really gone.
+                withTimeoutOrNull(4_000) {
+                    while (TunnelBus.serviceRunning.value) delay(50)
+                }
             }
             store.wipe()
             identity.value = ""
             Log.i(TAG, "identity wiped")
         }
+    }
+
+    /** Restarts the tunnel: the escape hatch for a stuck node. */
+    fun reconnect() {
+        if (!TunnelBus.serviceRunning.value) return
+        runCatching { KokaVpnService.restart(getApplication()) }
     }
 
     fun refreshIdentity() {
@@ -148,8 +171,8 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun restartIfRunning() {
         val app = getApplication<Application>()
-        if (TunnelBus.serviceRunning.value && TunnelBus.phase.value != TunnelPhase.ERROR) {
-            runCatching { KokaVpnService.restart(app) }
+        if (TunnelBus.serviceRunning.value) {
+            runCatching { KokaVpnService.sync(app) }
         }
     }
 

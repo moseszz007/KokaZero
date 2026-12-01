@@ -4,23 +4,31 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.util.Locale
 
 private val NWID_CHARS = "0123456789abcdef".toSet()
 
 /** Formats a node/network id as 16 lowercase hex characters. */
-fun formatNwid(value: Long): String = "%016x".format(value)
+fun formatNwid(value: Long): String = String.format(Locale.ROOT, "%016x", value)
 
 /** ZeroTier node addresses are 40-bit, always shown as 10 hex characters. */
-fun formatNodeAddress(value: Long): String = "%010x".format(value and 0xFFFFFFFFFFL)
+fun formatNodeAddress(value: Long): String =
+    String.format(Locale.ROOT, "%010x", value and 0xFFFFFFFFFFL)
 
 /**
  * Accepts `8056c2e21c000001`, `8056C2E2-1C00-0001`, with or without dots, colons
- * and spaces. Returns null for anything that is not a plausible network id.
+ * and spaces. Returns null for anything that is not a plausible network id:
+ * 16 hex digits, and the leading byte must be nonzero (ZeroTier reserves it).
  */
 fun parseNwid(raw: String): Long? {
-    val cleaned = raw.lowercase().filter { it in NWID_CHARS }
+    // Only strip the separators people actually copy from controllers, so a typo
+    // cannot silently turn into a different (valid looking) network id.
+    val cleaned = raw.lowercase(Locale.ROOT).trim().replace("-", "").replace(":", "").replace(".", "").replace(" ", "")
     if (cleaned.length != 16) return null
-    if (cleaned.all { it == '0' }) return null
+    if (!cleaned.all { it in NWID_CHARS }) return null
+    // ZeroTier reserves 0x00 and 0xff as the leading byte of an address.
+    val firstByte = cleaned.substring(0, 2).toInt(16)
+    if (firstByte == 0x00 || firstByte == 0xff) return null
     return cleaned.toLongOrNull(16)
 }
 
@@ -45,7 +53,7 @@ fun InetSocketAddress?.prefixLength(default: Int = -1): Int {
     val max = addr.address.maxBits()
     if (max == 0) return if (default > 0) default else 24
     val bits = addr.port
-    if (bits in 1..max) return bits
+    if (bits in 0..max) return bits
     return if (default > 0) default else if (max == 32) 24 else 64
 }
 
@@ -78,5 +86,5 @@ fun formatBytes(bytes: Long): String {
         value /= 1024.0
         unit++
     }
-    return "%.1f %s".format(value, units[unit])
+    return String.format(Locale.ROOT, "%.1f %s", value, units[unit])
 }

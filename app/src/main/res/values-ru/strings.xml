@@ -94,4 +94,15 @@
     <string name="state_enabled">включена</string>
     <string name="state_disabled">выключена</string>
     <string name="state_offline">не в сети</string>
+    <string name="action_reconnect">Переподключить</string>
+    <string name="network_enable">Включить</string>
+    <string name="network_disable">Выключить</string>
+    <string name="state_on">ВКЛ</string>
+    <string name="node_peers_value">Узлы: %1$d</string>
+    <string name="traffic_up_value">↑ %1$s</string>
+    <string name="traffic_down_value">↓ %1$s</string>
+    <string name="value_none">—</string>
+    <string name="network_add_placeholder">8056c2e21c000001</string>
+    <string name="state_off">ВЫКЛ</string>
+    <string name="consent_denied">Для туннеля нужно разрешение Android на VPN</string>
 </resources>

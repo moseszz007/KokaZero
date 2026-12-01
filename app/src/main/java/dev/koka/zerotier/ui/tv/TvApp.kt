@@ -5,7 +5,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,11 +42,21 @@ fun TvApp(viewModel: KokaViewModel = viewModel()) {
     var selected by rememberSaveable { mutableStateOf(0L) }
 
     BackHandler(enabled = route != TvRoute.HOME) {
-        route = TvRoute.HOME
+        route = when (route) {
+            TvRoute.ABOUT -> TvRoute.SETTINGS
+            else -> TvRoute.HOME
+        }
     }
 
-    KokaTvTheme(darkTheme = state.settings.themeMode != "light") {
-        Surface(modifier = Modifier.fillMaxSize(), color = Koka.Background) {
+    val darkTheme = when (state.settings.themeMode) {
+        "light" -> false
+        "system" -> isSystemInDarkTheme()
+        else -> true
+    }
+
+    KokaTvTheme(darkTheme = darkTheme) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Koka.background) {
+            Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
             AnimatedContent(
                 targetState = route,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -70,7 +85,7 @@ fun TvApp(viewModel: KokaViewModel = viewModel()) {
                     TvRoute.SETTINGS -> TvSettingsScreen(
                         state = state,
                         onBack = { route = TvRoute.HOME },
-                        onSave = viewModel::saveSettings,
+                        onChange = viewModel::changeSettings,
                         onWipe = viewModel::wipeIdentity,
                         onAbout = { route = TvRoute.ABOUT },
                     )
@@ -90,8 +105,10 @@ fun TvApp(viewModel: KokaViewModel = viewModel()) {
                         },
                         onAddNetwork = { route = TvRoute.ADD },
                         onSettings = { route = TvRoute.SETTINGS },
+                        onReconnect = viewModel::reconnect,
                     )
                 }
+            }
             }
         }
     }

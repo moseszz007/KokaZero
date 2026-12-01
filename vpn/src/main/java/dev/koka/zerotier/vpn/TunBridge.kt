@@ -7,6 +7,7 @@ import dev.koka.zerotier.core.NetworkRecord
 import dev.koka.zerotier.core.ZtEngine
 import dev.koka.zerotier.core.ZtFrame
 import dev.koka.zerotier.core.ipv4ToLong
+import dev.koka.zerotier.core.longToIpv4
 import dev.koka.zerotier.core.prefixLength
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -14,6 +15,7 @@ import java.io.IOException
 import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Bridges the Android TUN device and the ZeroTier node.
@@ -67,29 +69,69 @@ class TunBridge(
 
     private val netsByNwid: Map<Long, NetState> = nets.associateBy { it.nwid }
 
+    /**
+     * Longest-prefix table built from managed routes, the subnets of the assigned
+     * addresses, and the default route when the user opted into full tunnelling.
+     *
+     * Without the explicit /0 entry every packet outside a managed subnet would
+     * find no route and be dropped even though the Builder installed 0.0.0.0/0.
+     */
     private val routes: List<RouteEntry> = networks
-        .flatMap { (_, config) ->
-            config.routes.orEmpty()
-                .filter { it.isActive && it.target?.address is Inet4Address }
-                .map { route ->
+        .flatMap { (record, config) ->
+            if (!record.allowManaged) return@flatMap emptyList()
+
+            val managed = config.routes.orEmpty()
+                .filter { it.isActive && it.viaZeroTier }
+                .mapNotNull { route ->
+                    val address = route.target?.address as? Inet4Address ?: return@mapNotNull null
                     val prefix = route.target.prefixLength(24)
                     RouteEntry(
                         nwid = config.nwid,
                         mac = config.mac,
-                        network = ipv4ToLong(route.target!!.address) and mask(prefix),
+                        network = ipv4ToLong(address) and mask(prefix),
                         prefix = prefix,
                     )
                 }
+
+            val implicit = config.assignedAddresses.orEmpty()
+                .mapNotNull { socket ->
+                    val address = socket.address as? Inet4Address ?: return@mapNotNull null
+                    val prefix = socket.prefixLength(24)
+                    RouteEntry(
+                        nwid = config.nwid,
+                        mac = config.mac,
+                        network = ipv4ToLong(address) and mask(prefix),
+                        prefix = prefix,
+                    )
+                }
+
+            val fallback = if (record.allowGlobal || record.allowDefault) {
+                listOf(RouteEntry(config.nwid, config.mac, network = 0L, prefix = 0))
+            } else {
+                emptyList()
+            }
+
+            managed + implicit + fallback
         }
+        .distinctBy { it.nwid to (it.network to it.prefix) }
         .sortedByDescending { it.prefix }
 
-    private val arpCache = ConcurrentHashMap<Long, Long>()
-    private val arpRequestedAt = ConcurrentHashMap<Long, Long>()
+    private data class ArpKey(val nwid: Long, val ip: Long)
+
+    private data class ArpEntry(val mac: Long, val learnedAt: Long)
+
+    private val arpCache = ConcurrentHashMap<ArpKey, ArpEntry>()
+    private val arpRequestedAt = ConcurrentHashMap<ArpKey, Long>()
+    private val droppedPackets = AtomicLong()
 
     init {
         readThread.isDaemon = true
         readThread.start()
     }
+
+    /** Invoked when the TUN disappears underneath us (fd closed by the system). */
+    @Volatile
+    var onClosed: (() -> Unit)? = null
 
     /** Called from a ZeroTier native thread for every frame received from a peer. */
     fun onFrame(frame: ZtFrame) {
@@ -108,7 +150,10 @@ class TunBridge(
             val read = try {
                 input.read(buffer)
             } catch (e: IOException) {
-                if (running.get()) Log.w(TAG, "TUN read failed", e)
+                if (running.getAndSet(false)) {
+                    Log.w(TAG, "TUN read failed", e)
+                    onClosed?.invoke()
+                }
                 return
             }
             if (read <= 0) continue
@@ -126,14 +171,24 @@ class TunBridge(
         val version = (packet[0].toInt() shr 4) and 0x0f
         if (version != 4) return
         val dst = readInt(packet, 16)
-        val route = lookup(dst) ?: return
+        val route = lookup(dst) ?: run {
+            // No managed route covers this destination: the packet cannot be
+            // delivered through any joined network.
+            if (droppedPackets.getAndIncrement() % DROP_LOG_EVERY == 0L) {
+                Log.d(TAG, "no route for ${longToIpv4(dst)}, dropping")
+            }
+            return
+        }
 
-        val destMac = arpCache[dst]
-        if (destMac == null) {
+        val cached = arpCache[ArpKey(route.nwid, dst)]
+        val now = System.currentTimeMillis()
+        if (cached == null || now - cached.learnedAt > ARP_TTL_MS) {
+            arpCache.remove(ArpKey(route.nwid, dst))
             requestArp(route, dst)
             return
         }
-        engine.injectFrame(route.nwid, route.mac, destMac, ETH_IPV4, 0, packet)
+        if (route.mac == 0L) return
+        engine.injectFrame(route.nwid, route.mac, cached.mac, ETH_IPV4, 0, packet)
     }
 
     private fun lookup(address: Long): RouteEntry? {
@@ -144,10 +199,11 @@ class TunBridge(
     }
 
     private fun requestArp(route: RouteEntry, target: Long) {
+        val key = ArpKey(route.nwid, target)
         val now = System.currentTimeMillis()
-        val last = arpRequestedAt[target]
+        val last = arpRequestedAt[key]
         if (last != null && now - last < ARP_RETRY_MS) return
-        arpRequestedAt[target] = now
+        arpRequestedAt[key] = now
 
         val net = netsByNwid[route.nwid] ?: return
         val sourceIp = net.ips.firstOrNull() ?: return
@@ -165,7 +221,12 @@ class TunBridge(
         val net = netsByNwid[frame.nwid] ?: return
 
         when (operation) {
-            ARP_REPLY -> arpCache[senderIp] = senderMac
+            ARP_REPLY -> {
+                if (net.ips.contains(targetIp)) {
+                    arpCache[ArpKey(frame.nwid, senderIp)] =
+                        ArpEntry(senderMac, System.currentTimeMillis())
+                }
+            }
 
             ARP_REQUEST -> {
                 if (net.ips.contains(targetIp)) {
@@ -187,12 +248,16 @@ class TunBridge(
     }
 
     override fun close() {
-        running.set(false)
+        if (!running.getAndSet(false)) return
         runCatching { readThread.interrupt() }
         runCatching { input.close() }
         runCatching { output.close() }
         runCatching { tun.close() }
+        // The reader may be parked in read(2); joining with a timeout keeps the
+        // thread from surviving into the next bridge instance.
+        runCatching { readThread.join(READER_JOIN_MS) }
         arpCache.clear()
+        arpRequestedAt.clear()
     }
 
     private companion object {
@@ -208,6 +273,9 @@ class TunBridge(
         const val BROADCAST_MAC = 0xffffffffffffL
 
         const val ARP_RETRY_MS = 1_000L
+        const val ARP_TTL_MS = 5 * 60 * 1_000L
+        const val READER_JOIN_MS = 500L
+        const val DROP_LOG_EVERY = 500L
 
         fun mask(prefix: Int): Long =
             if (prefix <= 0) 0L else (0xffffffffL shl (32 - prefix)) and 0xffffffffL

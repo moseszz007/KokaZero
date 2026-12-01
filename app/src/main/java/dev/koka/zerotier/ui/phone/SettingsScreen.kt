@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,11 +57,11 @@ import dev.koka.zerotier.ui.theme.MonoStyle
 fun SettingsScreen(
     state: UiState,
     onBack: () -> Unit,
-    onSave: (KokaSettings) -> Unit,
+    onChange: ((KokaSettings) -> KokaSettings) -> Unit,
     onWipe: () -> Unit,
     onAbout: () -> Unit,
 ) {
-    var showWipe by remember { mutableStateOf(false) }
+    var showWipe by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val copiedText = stringResource(R.string.copied)
@@ -68,7 +69,7 @@ fun SettingsScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Koka.Background),
+            .background(Koka.background),
     ) {
         Column(
             Modifier
@@ -87,13 +88,13 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_start_boot),
                     subtitle = stringResource(R.string.settings_start_boot_desc),
                     checked = state.settings.startOnBoot,
-                    onCheckedChange = { onSave(state.settings.copy(startOnBoot = it)) },
+                    onCheckedChange = { value -> onChange { it.copy(startOnBoot = value) } },
                 )
                 ToggleRow(
                     title = stringResource(R.string.settings_notification),
                     subtitle = stringResource(R.string.settings_notification_desc),
                     checked = state.settings.showNotificationDetails,
-                    onCheckedChange = { onSave(state.settings.copy(showNotificationDetails = it)) },
+                    onCheckedChange = { value -> onChange { it.copy(showNotificationDetails = value) } },
                 )
             }
 
@@ -111,19 +112,19 @@ fun SettingsScreen(
                 ThemeChip(
                     label = stringResource(R.string.theme_dark),
                     selected = state.settings.themeMode == "dark",
-                    onClick = { onSave(state.settings.copy(themeMode = "dark")) },
+                    onClick = { onChange { it.copy(themeMode = "dark") } },
                     modifier = Modifier.weight(1f),
                 )
                 ThemeChip(
                     label = stringResource(R.string.theme_light),
                     selected = state.settings.themeMode == "light",
-                    onClick = { onSave(state.settings.copy(themeMode = "light")) },
+                    onClick = { onChange { it.copy(themeMode = "light") } },
                     modifier = Modifier.weight(1f),
                 )
                 ThemeChip(
                     label = stringResource(R.string.theme_system),
                     selected = state.settings.themeMode == "system",
-                    onClick = { onSave(state.settings.copy(themeMode = "system")) },
+                    onClick = { onChange { it.copy(themeMode = "system") } },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -144,13 +145,13 @@ fun SettingsScreen(
                         Text(
                             text = stringResource(R.string.node_address),
                             style = MaterialTheme.typography.labelMedium,
-                            color = Koka.Muted,
+                            color = Koka.muted,
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = state.nodeAddress.ifBlank { "—" },
                             style = MonoStyle,
-                            color = Koka.OnSurface,
+                            color = Koka.onSurface,
                         )
                     }
                     IconButton(
@@ -164,7 +165,7 @@ fun SettingsScreen(
                         Icon(
                             painter = painterResource(R.drawable.ic_copy),
                             contentDescription = stringResource(R.string.action_copy),
-                            tint = Koka.Muted,
+                            tint = Koka.muted,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -180,19 +181,19 @@ fun SettingsScreen(
                         Text(
                             text = stringResource(R.string.settings_wipe),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Koka.Danger,
+                            color = Koka.danger,
                         )
                         Text(
                             text = stringResource(R.string.settings_wipe_desc),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Koka.Muted,
+                            color = Koka.muted,
                         )
                     }
                     IconButton(onClick = { showWipe = true }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_delete),
                             contentDescription = null,
-                            tint = Koka.Danger,
+                            tint = Koka.danger,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -215,19 +216,19 @@ fun SettingsScreen(
                     Text(
                         text = stringResource(R.string.about_title),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = Koka.OnSurface,
+                        color = Koka.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = stringResource(R.string.settings_version) + " " + BuildConfig.VERSION_NAME,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Koka.Muted,
+                        color = Koka.muted,
                     )
                     Spacer(Modifier.width(8.dp))
                     Icon(
                         painter = painterResource(R.drawable.ic_chevron),
                         contentDescription = null,
-                        tint = Koka.Outline,
+                        tint = Koka.outline,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -244,7 +245,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     showWipe = false
                     onWipe()
-                }) { Text(stringResource(R.string.settings_wipe), color = Koka.Danger) }
+                }) { Text(stringResource(R.string.settings_wipe), color = Koka.danger) }
             },
             dismissButton = {
                 TextButton(onClick = { showWipe = false }) {
@@ -264,8 +265,8 @@ private fun Panel(content: @Composable () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
         shape = RoundedCornerShape(20.dp),
-        color = Koka.Surface,
-        border = BorderStroke(1.dp, Koka.Outline),
+        color = Koka.surface,
+        border = BorderStroke(1.dp, Koka.outline),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { content() }
     }
@@ -288,22 +289,22 @@ private fun ToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = Koka.OnSurface,
+                color = Koka.onSurface,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Koka.Muted,
+                color = Koka.muted,
             )
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Koka.Background,
-                checkedTrackColor = Koka.Mint,
-                uncheckedThumbColor = Koka.Muted,
-                uncheckedTrackColor = Koka.SurfaceHigh,
+                checkedThumbColor = Koka.background,
+                checkedTrackColor = Koka.mint,
+                uncheckedThumbColor = Koka.muted,
+                uncheckedTrackColor = Koka.surfaceHigh,
             ),
         )
     }
@@ -321,8 +322,8 @@ private fun ThemeChip(
             .clip(CircleShape)
             .clickable(onClick = onClick),
         shape = CircleShape,
-        color = if (selected) Koka.Mint.copy(alpha = 0.16f) else Color.Transparent,
-        border = BorderStroke(1.dp, if (selected) Koka.Mint else Koka.Outline),
+        color = if (selected) Koka.mint.copy(alpha = 0.16f) else Color.Transparent,
+        border = BorderStroke(1.dp, if (selected) Koka.mint else Koka.outline),
     ) {
         Box(
             modifier = Modifier.padding(vertical = 12.dp),
@@ -331,7 +332,7 @@ private fun ThemeChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) Koka.Mint else Koka.Muted,
+                color = if (selected) Koka.mint else Koka.muted,
             )
         }
     }

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.koka.zerotier.ui.theme.Koka
 
@@ -53,7 +54,7 @@ fun TvFocusCard(
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.02f else 1f, label = "tvScale")
     val border by animateColorAsState(
-        if (focused) Color.White else Koka.Outline,
+        if (focused) Koka.onSurface else Koka.outline,
         label = "tvBorder",
     )
 
@@ -61,9 +62,9 @@ fun TvFocusCard(
         modifier = modifier
             .scale(scale)
             .clip(shape)
-            .background(Koka.Surface)
+            .background(Koka.surface)
             .background(
-                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent)),
+                Brush.verticalGradient(listOf(Koka.onSurface.copy(alpha = 0.05f), Color.Transparent)),
             )
             .border(if (focused) 2.dp else 1.dp, border, shape)
             .onFocusChanged { focused = it.isFocused }
@@ -92,17 +93,17 @@ fun TvButton(
             .then(
                 if (primary) {
                     Modifier.background(
-                        Brush.linearGradient(listOf(Koka.Mint, Color(0xFF63D6FF))),
+                        Brush.linearGradient(listOf(Koka.mint, Color(0xFF63D6FF))),
                     )
                 } else {
                     Modifier
-                        .background(Koka.SurfaceHigh)
-                        .border(1.dp, Koka.Outline, RoundedCornerShape(18.dp))
+                        .background(Koka.surfaceHigh)
+                        .border(1.dp, Koka.outline, RoundedCornerShape(18.dp))
                 },
             )
             .then(
                 if (focused) {
-                    Modifier.border(2.dp, Color.White, RoundedCornerShape(18.dp))
+                    Modifier.border(2.dp, Koka.onSurface, RoundedCornerShape(18.dp))
                 } else {
                     Modifier
                 },
@@ -117,7 +118,7 @@ fun TvButton(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = if (primary) Color(0xFF00261A) else Koka.OnSurface,
+                tint = if (primary) Color(0xFF00261A) else Koka.onSurface,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(12.dp))
@@ -125,7 +126,7 @@ fun TvButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (primary) Color(0xFF00261A) else Koka.OnSurface,
+            color = if (primary) Color(0xFF00261A) else Koka.onSurface,
         )
     }
 }
@@ -143,8 +144,8 @@ fun TvIconButton(
             .scale(scale)
             .size(48.dp)
             .clip(CircleShape)
-            .background(if (focused) Color.White.copy(alpha = 0.12f) else Color.Transparent)
-            .then(if (focused) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
+            .background(if (focused) Koka.onSurface.copy(alpha = 0.12f) else Color.Transparent)
+            .then(if (focused) Modifier.border(2.dp, Koka.onSurface, CircleShape) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -152,7 +153,7 @@ fun TvIconButton(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
-            tint = if (focused) Color.White else Koka.Muted,
+            tint = if (focused) Koka.onSurface else Koka.muted,
             modifier = Modifier.size(22.dp),
         )
     }
@@ -169,6 +170,8 @@ fun TvPill(text: String, color: Color) {
             text = text,
             style = MaterialTheme.typography.labelMedium,
             color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
@@ -179,7 +182,7 @@ fun TvHint(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
-        color = Koka.Outline,
+        color = Koka.outline,
         modifier = modifier.fillMaxWidth(),
     )
 }

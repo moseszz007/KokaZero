@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,11 +65,12 @@ fun HomeScreen(
     onToggleNetwork: (Long, Boolean) -> Unit,
     onAddNetwork: () -> Unit,
     onSettings: () -> Unit,
+    onReconnect: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Koka.Background),
+            .background(Koka.background),
     ) {
         Box(
             Modifier
@@ -76,7 +78,7 @@ fun HomeScreen(
                 .height(360.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Koka.Mint.copy(alpha = 0.10f), Color.Transparent),
+                        listOf(Koka.mint.copy(alpha = 0.10f), Color.Transparent),
                     ),
                 ),
         )
@@ -98,7 +100,7 @@ fun HomeScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_settings),
                                 contentDescription = stringResource(R.string.action_settings),
-                                tint = Koka.Muted,
+                                tint = Koka.muted,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -110,6 +112,7 @@ fun HomeScreen(
                 HeroPanel(
                     state = state,
                     onToggle = { if (state.connected || state.connecting) onDisconnect() else onConnect() },
+                    onReconnect = onReconnect,
                 )
             }
 
@@ -127,7 +130,7 @@ fun HomeScreen(
                         Text(
                             text = state.networks.size.toString(),
                             style = MaterialTheme.typography.labelMedium,
-                            color = Koka.Muted,
+                            color = Koka.muted,
                         )
                     },
                 )
@@ -153,8 +156,8 @@ fun HomeScreen(
                         .padding(horizontal = 20.dp, vertical = 18.dp)
                         .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, Koka.Outline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Koka.Mint),
+                    border = BorderStroke(1.dp, Koka.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Koka.mint),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_add),
@@ -170,7 +173,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HeroPanel(state: UiState, onToggle: () -> Unit) {
+private fun HeroPanel(state: UiState, onToggle: () -> Unit, onReconnect: () -> Unit) {
     val statusText = when (state.phase) {
         TunnelPhase.ON -> stringResource(R.string.status_connected)
         TunnelPhase.CONNECTING -> stringResource(R.string.status_connecting)
@@ -189,7 +192,7 @@ private fun HeroPanel(state: UiState, onToggle: () -> Unit) {
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.displaySmall,
-                color = Koka.OnSurface,
+                color = Koka.onSurface,
             )
             Spacer(Modifier.height(6.dp))
             Row(
@@ -202,11 +205,9 @@ private fun HeroPanel(state: UiState, onToggle: () -> Unit) {
                     } else {
                         stringResource(R.string.node_offline)
                     },
-                    color = if (state.online) Koka.Mint else Koka.Muted,
+                    color = if (state.online) Koka.mint else Koka.muted,
                 )
-                if (state.connecting) {
-                    StatusPill(text = "…", color = Koka.Warning)
-                }
+
             }
 
             Spacer(Modifier.height(8.dp))
@@ -214,6 +215,7 @@ private fun HeroPanel(state: UiState, onToggle: () -> Unit) {
                 connected = state.connected,
                 connecting = state.connecting,
                 onClick = onToggle,
+                enabled = state.coreAvailable,
             )
             Spacer(Modifier.height(4.dp))
 
@@ -237,8 +239,11 @@ private fun HeroPanel(state: UiState, onToggle: () -> Unit) {
                 Text(
                     text = state.error,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Koka.Danger,
+                    color = Koka.danger,
                 )
+                TextButton(onClick = onReconnect) {
+                    Text(stringResource(R.string.action_reconnect), color = Koka.mint)
+                }
             }
 
             if (activeNetworks > 0) {
@@ -246,7 +251,7 @@ private fun HeroPanel(state: UiState, onToggle: () -> Unit) {
                 Text(
                     text = stringResource(R.string.home_routed_networks, activeNetworks),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Koka.Muted,
+                    color = Koka.muted,
                 )
             }
         }
@@ -262,10 +267,10 @@ private fun NetworkCard(
     val runtime = row.runtime
     val healthy = runtime?.ok == true
     val accent = when {
-        healthy -> Koka.Mint
-        runtime != null && runtime.statusCode == 0 -> Koka.Warning
-        runtime != null -> Koka.Danger
-        else -> Koka.Muted
+        healthy -> Koka.mint
+        runtime != null && runtime.statusCode == 0 -> Koka.warning
+        runtime != null -> Koka.danger
+        else -> Koka.muted
     }
 
     Surface(
@@ -275,10 +280,10 @@ private fun NetworkCard(
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        color = Koka.Surface,
+        color = Koka.surface,
         border = BorderStroke(
             1.dp,
-            if (healthy) Koka.Mint.copy(alpha = 0.35f) else Koka.Outline,
+            if (healthy) Koka.mint.copy(alpha = 0.35f) else Koka.outline,
         ),
     ) {
         Row(
@@ -307,7 +312,7 @@ private fun NetworkCard(
                 Text(
                     text = row.record.displayName,
                     style = MaterialTheme.typography.titleLarge,
-                    color = Koka.OnSurface,
+                    color = Koka.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -315,7 +320,7 @@ private fun NetworkCard(
                 Text(
                     text = formatNwid(row.record.nwid),
                     style = MonoStyle,
-                    color = Koka.Muted,
+                    color = Koka.muted,
                 )
                 val ip = row.address
                 if (ip.isNotBlank()) {
@@ -323,7 +328,7 @@ private fun NetworkCard(
                     Text(
                         text = ip,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Koka.Mint,
+                        color = Koka.mint,
                     )
                 }
             }
@@ -332,16 +337,16 @@ private fun NetworkCard(
                 checked = row.record.enabled,
                 onCheckedChange = onToggle,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Koka.Background,
-                    checkedTrackColor = Koka.Mint,
-                    uncheckedThumbColor = Koka.Muted,
-                    uncheckedTrackColor = Koka.SurfaceHigh,
+                    checkedThumbColor = Koka.background,
+                    checkedTrackColor = Koka.mint,
+                    uncheckedThumbColor = Koka.muted,
+                    uncheckedTrackColor = Koka.surfaceHigh,
                 ),
             )
             Icon(
                 painter = painterResource(R.drawable.ic_chevron),
                 contentDescription = null,
-                tint = Koka.Outline,
+                tint = Koka.outline,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -355,8 +360,8 @@ private fun EmptyNetworksCard(onAdd: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
         shape = RoundedCornerShape(22.dp),
-        color = Koka.Surface,
-        border = BorderStroke(1.dp, Koka.Outline),
+        color = Koka.surface,
+        border = BorderStroke(1.dp, Koka.outline),
     ) {
         Column(
             modifier = Modifier.padding(22.dp),
@@ -367,20 +372,20 @@ private fun EmptyNetworksCard(onAdd: () -> Unit) {
             Text(
                 text = stringResource(R.string.home_no_networks),
                 style = MaterialTheme.typography.titleLarge,
-                color = Koka.OnSurface,
+                color = Koka.onSurface,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.home_no_networks_hint),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Koka.Muted,
+                color = Koka.muted,
             )
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = onAdd,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Koka.Mint,
+                    containerColor = Koka.mint,
                     contentColor = Color(0xFF00261A),
                 ),
             ) {
@@ -397,24 +402,24 @@ private fun CoreMissingCard(error: String?) {
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 10.dp),
         shape = RoundedCornerShape(18.dp),
-        color = Koka.Warning.copy(alpha = 0.10f),
-        border = BorderStroke(1.dp, Koka.Warning.copy(alpha = 0.35f)),
+        color = Koka.warning.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, Koka.warning.copy(alpha = 0.35f)),
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(
                 text = stringResource(R.string.core_missing_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = Koka.Warning,
+                color = Koka.warning,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.core_missing_body),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Koka.Muted,
+                color = Koka.muted,
             )
             if (error != null) {
                 Spacer(Modifier.height(6.dp))
-                Text(text = error, style = MonoStyle, color = Koka.Muted)
+                Text(text = error, style = MonoStyle, color = Koka.muted)
             }
         }
     }

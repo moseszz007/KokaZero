@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +67,7 @@ fun TvHomeScreen(
     onOpenNetwork: (Long) -> Unit,
     onAddNetwork: () -> Unit,
     onSettings: () -> Unit,
+    onReconnect: () -> Unit,
 ) {
     val connectFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { connectFocus.requestFocus() } }
@@ -71,7 +75,7 @@ fun TvHomeScreen(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .background(Koka.Background)
+            .background(Koka.background)
             .padding(horizontal = 56.dp, vertical = 40.dp),
     ) {
         Column(
@@ -85,7 +89,7 @@ fun TvHomeScreen(
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Koka.OnSurface,
+                    color = Koka.onSurface,
                 )
             }
 
@@ -99,38 +103,42 @@ fun TvHomeScreen(
                     TunnelPhase.OFF -> stringResource(R.string.status_off)
                 },
                 style = MaterialTheme.typography.displaySmall,
-                color = Koka.OnSurface,
+                color = Koka.onSurface,
             )
 
             Spacer(Modifier.height(10.dp))
             Text(
-                text = state.nodeAddress.ifBlank { stringResource(R.string.node_address) },
+                text = state.nodeAddress.ifBlank { "—" },
                 style = MonoStyle.copy(fontSize = MonoStyle.fontSize * 1.15f),
-                color = Koka.Muted,
+                color = Koka.muted,
             )
 
             Spacer(Modifier.height(22.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvPill(
-                    text = if (state.online) {
-                        stringResource(R.string.node_online)
-                    } else {
-                        stringResource(R.string.node_offline)
-                    },
-                    color = if (state.online) Koka.Mint else Koka.Muted,
-                )
-                TvPill(
-                    text = "${stringResource(R.string.node_peers)}: ${state.peers}",
-                    color = Koka.Periwinkle,
-                )
-                TvPill(
-                    text = "↑${formatBytes(state.traffic.txBytes)}",
-                    color = Koka.Muted,
-                )
-                TvPill(
-                    text = "↓${formatBytes(state.traffic.rxBytes)}",
-                    color = Koka.Muted,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvPill(
+                        text = if (state.online) {
+                            stringResource(R.string.node_online)
+                        } else {
+                            stringResource(R.string.node_offline)
+                        },
+                        color = if (state.online) Koka.mint else Koka.muted,
+                    )
+                    TvPill(
+                        text = stringResource(R.string.node_peers_value, state.peers),
+                        color = Koka.periwinkle,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvPill(
+                        text = stringResource(R.string.traffic_up_value, formatBytes(state.traffic.txBytes)),
+                        color = Koka.muted,
+                    )
+                    TvPill(
+                        text = stringResource(R.string.traffic_down_value, formatBytes(state.traffic.rxBytes)),
+                        color = Koka.muted,
+                    )
+                }
             }
 
             if (state.error != null) {
@@ -138,7 +146,14 @@ fun TvHomeScreen(
                 Text(
                     text = state.error,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Koka.Danger,
+                    color = Koka.danger,
+                )
+                Spacer(Modifier.height(10.dp))
+                TvButton(
+                    label = stringResource(R.string.action_reconnect),
+                    onClick = onReconnect,
+                    primary = false,
+                    iconRes = R.drawable.ic_refresh,
                 )
             }
 
@@ -167,13 +182,13 @@ fun TvHomeScreen(
                 Text(
                     text = stringResource(R.string.home_networks),
                     style = MaterialTheme.typography.headlineSmall,
-                    color = Koka.OnSurface,
+                    color = Koka.onSurface,
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = state.networks.size.toString(),
                     style = MaterialTheme.typography.titleMedium,
-                    color = Koka.Muted,
+                    color = Koka.muted,
                 )
                 Spacer(Modifier.weight(1f))
                 TvIconButton(
@@ -187,6 +202,7 @@ fun TvHomeScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(state.networks, key = { it.record.nwid }) { row ->
@@ -202,14 +218,14 @@ fun TvHomeScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_add),
                                 contentDescription = null,
-                                tint = if (focused) Koka.Mint else Koka.Muted,
+                                tint = if (focused) Koka.mint else Koka.muted,
                                 modifier = Modifier.size(24.dp),
                             )
                             Spacer(Modifier.width(16.dp))
                             Text(
                                 text = stringResource(R.string.action_add_network),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (focused) Color.White else Koka.OnSurface,
+                                color = if (focused) Koka.mint else Koka.onSurface,
                             )
                         }
                     }
@@ -223,9 +239,9 @@ fun TvHomeScreen(
 private fun TvNetworkCard(row: NetworkRow, onClick: () -> Unit) {
     val healthy = row.runtime?.ok == true
     val accent = when {
-        healthy -> Koka.Mint
-        row.runtime != null -> Koka.Warning
-        else -> Koka.Muted
+        healthy -> Koka.mint
+        row.runtime != null -> Koka.warning
+        else -> Koka.muted
     }
 
     TvFocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
@@ -247,14 +263,14 @@ private fun TvNetworkCard(row: NetworkRow, onClick: () -> Unit) {
                 Text(
                     text = row.record.displayName,
                     style = MaterialTheme.typography.titleLarge,
-                    color = Koka.OnSurface,
+                    color = Koka.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = formatNwid(row.record.nwid),
                     style = MonoStyle,
-                    color = Koka.Muted,
+                    color = Koka.muted,
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -268,7 +284,7 @@ private fun TvNetworkCard(row: NetworkRow, onClick: () -> Unit) {
                     Text(
                         text = row.address,
                         style = MonoStyle,
-                        color = Koka.Mint,
+                        color = Koka.mint,
                     )
                 }
             }
@@ -285,14 +301,21 @@ fun TvDetailsScreen(
     onToggleDefault: (Boolean) -> Unit,
     onRemove: () -> Unit,
 ) {
-    val row = state.networks.firstOrNull { it.record.nwid == nwid } ?: return
+    val row = state.networks.firstOrNull { it.record.nwid == nwid }
+    if (row == null) {
+        LaunchedEffect(nwid) { onBack() }
+        Box(Modifier.fillMaxSize().background(Koka.background))
+        return
+    }
     val backFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { backFocus.requestFocus() } }
+    val firstActionFocus = remember { FocusRequester() }
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { firstActionFocus.requestFocus() } }
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Koka.Background)
+            .background(Koka.background)
             .padding(horizontal = 56.dp, vertical = 40.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -300,16 +323,27 @@ fun TvDetailsScreen(
                 Text(
                     text = row.record.displayName,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Koka.OnSurface,
+                    color = Koka.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                Spacer(Modifier.width(12.dp))
                 Spacer(Modifier.width(16.dp))
                 TvPill(
                     text = row.runtime?.statusText ?: stringResource(R.string.state_offline),
-                    color = if (row.online) Koka.Mint else Koka.Muted,
+                    color = if (row.online) Koka.mint else Koka.muted,
+                )
+                Spacer(Modifier.width(8.dp))
+                TvPill(
+                    text = stringResource(
+                        if (row.record.enabled) R.string.state_enabled else R.string.state_disabled,
+                    ),
+                    color = if (row.record.enabled) Koka.periwinkle else Koka.muted,
                 )
             }
             Spacer(Modifier.height(6.dp))
-            Text(formatNwid(row.record.nwid), style = MonoStyle, color = Koka.Muted)
+            Text(formatNwid(row.record.nwid), style = MonoStyle, color = Koka.muted)
 
             Spacer(Modifier.height(24.dp))
 
@@ -344,11 +378,12 @@ fun TvDetailsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 TvButton(
                     label = if (row.record.enabled) {
-                        stringResource(R.string.tv_disconnect)
+                        stringResource(R.string.network_disable)
                     } else {
-                        stringResource(R.string.tv_connect)
+                        stringResource(R.string.network_enable)
                     },
                     onClick = { onToggleEnabled(!row.record.enabled) },
+                    modifier = Modifier.focusRequester(firstActionFocus),
                     primary = false,
                 )
                 TvButton(
@@ -357,12 +392,28 @@ fun TvDetailsScreen(
                     primary = false,
                     iconRes = if (!row.record.allowDefault) R.drawable.ic_shield else R.drawable.ic_check,
                 )
-                TvButton(
-                    label = stringResource(R.string.action_remove),
-                    onClick = onRemove,
-                    primary = false,
-                    iconRes = R.drawable.ic_delete,
-                )
+                if (!confirmRemove) {
+                    TvButton(
+                        label = stringResource(R.string.action_remove),
+                        onClick = { confirmRemove = true },
+                        primary = false,
+                        iconRes = R.drawable.ic_delete,
+                    )
+                } else {
+                    TvButton(
+                        label = stringResource(R.string.action_remove),
+                        onClick = {
+                            confirmRemove = false
+                            onRemove()
+                        },
+                        iconRes = R.drawable.ic_delete,
+                    )
+                    TvButton(
+                        label = stringResource(R.string.action_cancel),
+                        onClick = { confirmRemove = false },
+                        primary = false,
+                    )
+                }
             }
 
             Spacer(Modifier.weight(1f))
@@ -383,8 +434,8 @@ private fun InfoColumn(modifier: Modifier, rows: List<Pair<String, String>>) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(22.dp),
-        color = Koka.Surface,
-        border = BorderStroke(1.dp, Koka.Outline),
+        color = Koka.surface,
+        border = BorderStroke(1.dp, Koka.outline),
     ) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             rows.forEach { (label, value) ->
@@ -399,8 +450,8 @@ fun TvAddScreen(
     onBack: () -> Unit,
     onAdd: (String) -> AddNetworkResult,
 ) {
-    var input by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     val fieldFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
 
@@ -410,13 +461,13 @@ fun TvAddScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Koka.Background),
+            .background(Koka.background),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = Koka.Surface,
-            border = BorderStroke(1.dp, Koka.Outline),
+            color = Koka.surface,
+            border = BorderStroke(1.dp, Koka.outline),
         ) {
             Column(
                 modifier = Modifier
@@ -426,13 +477,13 @@ fun TvAddScreen(
                 Text(
                     text = stringResource(R.string.network_add_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Koka.OnSurface,
+                    color = Koka.onSurface,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.network_add_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Koka.Muted,
+                    color = Koka.muted,
                 )
                 Spacer(Modifier.height(22.dp))
 
@@ -449,24 +500,24 @@ fun TvAddScreen(
                     textStyle = MonoStyle.copy(fontSize = MonoStyle.fontSize * 1.3f),
                     placeholder = {
                         Text(
-                            text = "8056c2e21c000001",
+                            text = stringResource(R.string.network_add_placeholder),
                             style = MonoStyle.copy(fontSize = MonoStyle.fontSize * 1.3f),
-                            color = Koka.Outline,
+                            color = Koka.outline,
                         )
                     },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Koka.Mint,
-                        unfocusedBorderColor = Koka.Outline,
-                        focusedTextColor = Koka.OnSurface,
-                        unfocusedTextColor = Koka.OnSurface,
+                        focusedBorderColor = Koka.mint,
+                        unfocusedBorderColor = Koka.outline,
+                        focusedTextColor = Koka.onSurface,
+                        unfocusedTextColor = Koka.onSurface,
                     ),
                 )
 
                 if (error != null) {
                     Spacer(Modifier.height(10.dp))
-                    Text(text = error!!, color = Koka.Danger, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = error!!, color = Koka.danger, style = MaterialTheme.typography.bodyMedium)
                 }
 
                 Spacer(Modifier.height(26.dp))
@@ -502,21 +553,25 @@ fun TvAddScreen(
 fun TvSettingsScreen(
     state: UiState,
     onBack: () -> Unit,
-    onSave: (KokaSettings) -> Unit,
+    onChange: ((KokaSettings) -> KokaSettings) -> Unit,
     onWipe: () -> Unit,
     onAbout: () -> Unit,
 ) {
+    var confirmWipe by rememberSaveable { mutableStateOf(false) }
+    val firstRowFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { firstRowFocus.requestFocus() } }
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(Koka.Background)
+            .background(Koka.background)
             .padding(horizontal = 56.dp, vertical = 40.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
             Text(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = Koka.OnSurface,
+                color = Koka.onSurface,
             )
             Spacer(Modifier.height(20.dp))
 
@@ -527,21 +582,20 @@ fun TvSettingsScreen(
                 item {
                     TvSettingRow(
                         title = stringResource(R.string.settings_start_boot),
-                        value = if (state.settings.startOnBoot) "ON" else "OFF",
-                        onClick = { onSave(state.settings.copy(startOnBoot = !state.settings.startOnBoot)) },
+                        value = stringResource(
+                            if (state.settings.startOnBoot) R.string.state_on else R.string.state_off,
+                        ),
+                        focusRequester = firstRowFocus,
+                        onClick = { onChange { it.copy(startOnBoot = !it.startOnBoot) } },
                     )
                 }
                 item {
                     TvSettingRow(
                         title = stringResource(R.string.settings_notification),
-                        value = if (state.settings.showNotificationDetails) "ON" else "OFF",
-                        onClick = {
-                            onSave(
-                                state.settings.copy(
-                                    showNotificationDetails = !state.settings.showNotificationDetails,
-                                ),
-                            )
-                        },
+                        value = stringResource(
+                            if (state.settings.showNotificationDetails) R.string.state_on else R.string.state_off,
+                        ),
+                        onClick = { onChange { it.copy(showNotificationDetails = !it.showNotificationDetails) } },
                     )
                 }
                 item {
@@ -553,20 +607,23 @@ fun TvSettingsScreen(
                             else -> stringResource(R.string.theme_dark)
                         },
                         onClick = {
-                            val next = when (state.settings.themeMode) {
-                                "dark" -> "light"
-                                "light" -> "system"
-                                else -> "dark"
+                            onChange {
+                                val next = when (it.themeMode) {
+                                    "dark" -> "light"
+                                    "light" -> "system"
+                                    else -> "dark"
+                                }
+                                it.copy(themeMode = next)
                             }
-                            onSave(state.settings.copy(themeMode = next))
                         },
                     )
                 }
                 item {
                     TvSettingRow(
                         title = stringResource(R.string.node_address),
-                        value = state.nodeAddress.ifBlank { "—" },
+                        value = state.nodeAddress.ifBlank { stringResource(R.string.value_none) },
                         mono = true,
+                        interactive = false,
                         onClick = {},
                     )
                 }
@@ -578,16 +635,50 @@ fun TvSettingsScreen(
                     )
                 }
                 item {
-                    TvSettingRow(
-                        title = stringResource(R.string.settings_wipe),
-                        value = "⚠",
-                        danger = true,
-                        onClick = onWipe,
-                    )
+                    if (!confirmWipe) {
+                        TvSettingRow(
+                            title = stringResource(R.string.settings_wipe),
+                            value = "⚠",
+                            danger = true,
+                            onClick = { confirmWipe = true },
+                        )
+                    } else {
+                        TvFocusCard(onClick = { confirmWipe = false }, modifier = Modifier.fillMaxWidth()) {
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.settings_wipe_confirm),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Koka.danger,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_wipe_confirm_body),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Koka.muted,
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    TvButton(
+                                        label = stringResource(R.string.action_remove),
+                                        onClick = {
+                                            confirmWipe = false
+                                            onWipe()
+                                        },
+                                        iconRes = R.drawable.ic_delete,
+                                    )
+                                    TvButton(
+                                        label = stringResource(R.string.action_cancel),
+                                        onClick = { confirmWipe = false },
+                                        primary = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(20.dp))
             TvButton(
                 label = stringResource(R.string.action_back),
                 onClick = onBack,
@@ -605,30 +696,53 @@ private fun TvSettingRow(
     onClick: () -> Unit,
     mono: Boolean = false,
     danger: Boolean = false,
+    interactive: Boolean = true,
+    focusRequester: FocusRequester? = null,
 ) {
-    TvFocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    val body: @Composable ColumnScope.(Boolean) -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (danger) Koka.Danger else Koka.OnSurface,
+                color = if (danger) Koka.danger else Koka.onSurface,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = value,
                 style = if (mono) MonoStyle else MaterialTheme.typography.bodyLarge,
-                color = if (danger) Koka.Danger else Koka.Muted,
+                color = if (danger) Koka.danger else Koka.muted,
             )
+        }
+    }
+
+    if (interactive) {
+        val modifier = if (focusRequester != null) {
+            Modifier.fillMaxWidth().focusRequester(focusRequester)
+        } else {
+            Modifier.fillMaxWidth()
+        }
+        TvFocusCard(onClick = onClick, modifier = modifier) { focused -> body(focused) }
+    } else {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = Koka.surface,
+            border = BorderStroke(1.dp, Koka.outline),
+        ) {
+            Column(Modifier.padding(22.dp)) { body(false) }
         }
     }
 }
 
 @Composable
 fun TvAboutScreen(onBack: () -> Unit) {
+    val aboutBackFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { aboutBackFocus.requestFocus() } }
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(Koka.Background),
+            .background(Koka.background),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -642,30 +756,31 @@ fun TvAboutScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.about_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = Koka.OnSurface,
+                color = Koka.onSurface,
             )
             Spacer(Modifier.height(14.dp))
             Text(
                 text = stringResource(R.string.about_body),
                 style = MaterialTheme.typography.bodyLarge,
-                color = Koka.Muted,
+                color = Koka.muted,
             )
             Spacer(Modifier.height(14.dp))
             Text(
                 text = stringResource(R.string.about_license),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Koka.Mint,
+                color = Koka.mint,
             )
             Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(R.string.about_disclaimer),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Koka.Muted,
+                color = Koka.muted,
             )
             Spacer(Modifier.height(28.dp))
             TvButton(
                 label = stringResource(R.string.action_back),
                 onClick = onBack,
+                modifier = Modifier.focusRequester(aboutBackFocus),
                 primary = false,
                 iconRes = R.drawable.ic_back,
             )

@@ -1,8 +1,10 @@
 package dev.koka.zerotier.vpn
 
+import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.net.VpnService
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import dev.koka.zerotier.core.TunnelPhase
@@ -26,7 +28,13 @@ class KokaTileService : TileService() {
                 if (consent == null) KokaVpnService.start(this) else openApp()
             }
         }
-        render()
+        // Do not wait for the service round trip: flip the tile right away.
+        val wasActive = TunnelBus.phase.value == TunnelPhase.ON ||
+            TunnelBus.phase.value == TunnelPhase.CONNECTING
+        qsTile?.apply {
+            state = if (wasActive) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
+            updateTile()
+        }
     }
 
     private fun render() {
@@ -42,6 +50,13 @@ class KokaTileService : TileService() {
     private fun openApp() {
         val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        startActivityAndCollapse(intent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startActivityAndCollapse(
+                PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(intent)
+        }
     }
 }

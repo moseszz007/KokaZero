@@ -36,6 +36,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,16 +52,26 @@ import kotlinx.coroutines.withTimeoutOrNull
 class KokaVpnService : VpnService() {
 
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Never cancelled: the node must be shut down even while the service dies. */
+    private val daemonScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var bootJob: Job? = null
 
     private lateinit var prefs: KokaPrefs
     private var engine: ZtEngine? = null
+    @Volatile
     private var bridge: TunBridge? = null
     private var tun: ParcelFileDescriptor? = null
 
     private val tunLock = Any()
     private var currentSignature: String = ""
     private val observers = mutableListOf<Job>()
+
+    /** Networks the engine is actually joined to right now. */
+    private val joined = mutableSetOf<Long>()
+
+    /** Serialises network-list changes coming from different threads. */
+    private val syncLock = Any()
 
     override fun onCreate() {
         super.onCreate()
@@ -70,10 +82,20 @@ class KokaVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                prefs.wasRunningWhenStopped = true
                 tearDown()
                 stopSelf()
                 return START_NOT_STICKY
+            }
+
+            ACTION_SYNC -> {
+                val zt = engine
+                if (zt == null) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                if (scope.isActive.not()) wakeScope()
+                scope.launch { applyNetworks(zt, forceRebuild = true) }
+                return START_STICKY
             }
 
             ACTION_RESTART -> {
@@ -84,7 +106,6 @@ class KokaVpnService : VpnService() {
             }
 
             else -> {
-                prefs.wasRunningWhenStopped = false
                 startTunnel()
             }
         }
@@ -125,8 +146,9 @@ class KokaVpnService : VpnService() {
         }
         engine = zt
         zt.onFrame = { frame -> bridge?.onFrame(frame) }
+        zt.onFatal = { message -> publishError(message) }
 
-        prefs.enabledNetworks().forEach { record -> zt.join(record.nwid) }
+        applyNetworks(zt, forceRebuild = false)
 
         TunnelBus.node.value = NodeView(
             available = true,
@@ -145,7 +167,35 @@ class KokaVpnService : VpnService() {
             while (zt.networks.value.values.none { it.isReady }) delay(150)
         }
 
+        // tearDown() may have cancelled us while we were waiting for the netconf.
+        currentCoroutineContext().ensureActive()
         rebuildIfNeeded(zt.networks.value)
+    }
+
+    /**
+     * Brings the engine in sync with the saved network list without restarting
+     * the node: joins new networks, leaves removed ones, then re-establishes the
+     * TUN so routes follow the change.
+     */
+    private fun applyNetworks(zt: ZtEngine, forceRebuild: Boolean) {
+        synchronized(syncLock) {
+        val desired = prefs.enabledNetworks().map { it.nwid }.toSet()
+
+        synchronized(joined) {
+            joined.filterNot { it in desired }.toList().forEach { nwid ->
+                runCatching { zt.leave(nwid) }
+                joined.remove(nwid)
+            }
+            desired.filterNot { it in joined }.forEach { nwid ->
+                if (zt.join(nwid) == ResultCode.RESULT_OK) joined.add(nwid)
+            }
+        }
+
+        if (forceRebuild) {
+            synchronized(tunLock) { currentSignature = "" }
+        }
+        rebuildIfNeeded(zt.networks.value)
+        }
     }
 
     private fun observe(zt: ZtEngine) {
@@ -181,46 +231,77 @@ class KokaVpnService : VpnService() {
     }
 
     private fun rebuildIfNeeded(configs: Map<Long, VirtualNetworkConfig>) {
+        val zt = engine ?: return
+
         val active = prefs.enabledNetworks()
             .mapNotNull { record -> configs[record.nwid]?.let { record to it } }
             .filter { (_, config) -> config.isReady }
 
         if (active.isEmpty()) {
+            // Nothing to route: drop the interface instead of leaving a dead
+            // tunnel with a VPN indicator on the status bar.
+            closeTun()
+            currentSignature = ""
             TunnelBus.phase.value = TunnelPhase.CONNECTING
+            TunnelBus.error.value = null
             return
         }
 
         val signature = active.joinToString("|") { (record, config) ->
+            val dns = config.dns?.servers.orEmpty().joinToString(",") { it.ipOrEmpty() }
             "${record.nwid}:${config.netconfRevision}:${config.mtu}:" +
-                "${record.allowManaged}:${record.allowDns}:${record.allowDefault}"
+                "${record.allowManaged}:${record.allowDns}:${record.allowGlobal}:${record.allowDefault}:$dns"
         }
 
         if (signature == currentSignature && tun != null) {
             TunnelBus.phase.value = TunnelPhase.ON
+            TunnelBus.error.value = null
             return
         }
 
         synchronized(tunLock) {
             currentSignature = signature
-            establishTun(active)
+            establishTun(zt, active)
         }
 
-        TunnelBus.phase.value = if (tun != null) TunnelPhase.ON else TunnelPhase.ERROR
-        if (tun == null) TunnelBus.error.value = getString(R.string.koka_tun_failed)
+        if (tun != null) {
+            TunnelBus.phase.value = TunnelPhase.ON
+            TunnelBus.error.value = null
+        } else {
+            TunnelBus.phase.value = TunnelPhase.ERROR
+            TunnelBus.error.value = getString(R.string.koka_tun_failed)
+        }
     }
 
-    private fun establishTun(active: List<Pair<NetworkRecord, VirtualNetworkConfig>>) {
-        bridge?.close()
-        bridge = null
-        tun?.let { runCatching { it.close() } }
-        tun = null
+    /** Closes the interface and the bridge; safe to call twice. */
+    private fun closeTun() {
+        synchronized(tunLock) {
+            bridge?.close()
+            bridge = null
+            tun?.let { runCatching { it.close() } }
+            tun = null
+            currentSignature = ""
+        }
+    }
 
+    /**
+     * Builds a new TUN and only then swaps it in: if the system refuses to
+     * establish a new interface the previous tunnel keeps working.
+     */
+    private fun establishTun(
+        zt: ZtEngine,
+        active: List<Pair<NetworkRecord, VirtualNetworkConfig>>,
+    ) {
         val builder = Builder()
             .setSession("KokaZero")
             .setConfigureIntent(configureIntent())
 
+        // The node's own UDP traffic must never be routed back into the tunnel.
+        runCatching { builder.addDisallowedApplication(packageName) }
+
         var mtu = Int.MAX_VALUE
         var hasDns = false
+        var hasRoute = false
 
         active.forEach { pair ->
             val record = pair.first
@@ -235,20 +316,28 @@ class KokaVpnService : VpnService() {
                     runCatching {
                         builder.addAddress(ip, prefix)
                         builder.addRoute(ip, prefix)
+                        hasRoute = true
                     }
                 }
 
                 config.routes.orEmpty().forEach routeLoop@ { route ->
                     if (!route.isActive) return@routeLoop
+                    if (!route.viaZeroTier) return@routeLoop
                     val address = route.target?.address ?: return@routeLoop
                     if (address.maxBits() != 32) return@routeLoop
                     val prefix = route.target.prefixLength(24)
-                    runCatching { builder.addRoute(address, prefix) }
+                    runCatching {
+                        builder.addRoute(address, prefix)
+                        hasRoute = true
+                    }
                 }
             }
 
             if (record.allowGlobal || record.allowDefault) {
-                runCatching { builder.addRoute("0.0.0.0", 0) }
+                runCatching {
+                    builder.addRoute("0.0.0.0", 0)
+                    hasRoute = true
+                }
             }
 
             if (record.allowDns) {
@@ -261,7 +350,15 @@ class KokaVpnService : VpnService() {
                         }
                     }
                 }
+                config.dns?.domain?.takeIf { it.isNotBlank() }?.let { domain ->
+                    runCatching { builder.addSearchDomain(domain) }
+                }
             }
+        }
+
+        if (!hasRoute) {
+            Log.w(TAG, "no routes for the active networks, keeping the current tunnel")
+            return
         }
 
         if (mtu == Int.MAX_VALUE) mtu = DEFAULT_MTU
@@ -283,10 +380,19 @@ class KokaVpnService : VpnService() {
             return
         }
 
+        // Swap only after the new interface exists.
+        bridge?.close()
+        tun?.let { runCatching { it.close() } }
+
         tun = established
-        val created = TunBridge(engine!!, established, mtu.coerceIn(576, 9000), active)
+        val created = TunBridge(zt, established, mtu.coerceIn(576, 9000), active)
+        created.onClosed = {
+            currentSignature = ""
+            TunnelBus.phase.value = TunnelPhase.ERROR
+            TunnelBus.error.value = getString(R.string.koka_tun_failed)
+        }
         bridge = created
-        engine?.onFrame = { frame -> created.onFrame(frame) }
+        zt.onFrame = { frame -> created.onFrame(frame) }
         if (!hasDns) Log.i(TAG, "no managed DNS servers for the active networks")
     }
 
@@ -329,14 +435,16 @@ class KokaVpnService : VpnService() {
     private fun refreshNotification() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         val running = TunnelBus.phase.value == TunnelPhase.ON
+        val ready = TunnelBus.networks.value.filter { it.ok }
         val text = if (running) {
-            getString(R.string.koka_connected_networks, TunnelBus.networks.value.count { it.ok })
+            ready.firstOrNull()?.let { getString(R.string.koka_connected_to, it.name) }
+                ?: getString(R.string.koka_connected_networks, ready.size)
         } else {
             getString(R.string.koka_connecting)
         }
         val traffic = TunnelBus.traffic.value
         val details = if (prefs.settings().showNotificationDetails) {
-            "в†‘${traffic.txPackets}  в†“${traffic.rxPackets}"
+            "↑${traffic.txPackets}  ↓${traffic.rxPackets}"
         } else {
             null
         }
@@ -366,6 +474,7 @@ class KokaVpnService : VpnService() {
             .setContentIntent(content)
             .addAction(0, getString(R.string.action_disconnect), stop)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
@@ -404,7 +513,6 @@ class KokaVpnService : VpnService() {
         TunnelBus.phase.value = TunnelPhase.ERROR
         val manager = getSystemService(NotificationManager::class.java)
         runCatching { manager?.notify(NOTIFICATION_ID, buildNotification(message, null)) }
-        prefs.wasRunningWhenStopped = true
         stopSelf()
     }
 
@@ -414,26 +522,29 @@ class KokaVpnService : VpnService() {
         observers.forEach { it.cancel() }
         observers.clear()
 
-        synchronized(tunLock) {
-            bridge?.close()
-            bridge = null
-            tun?.let { runCatching { it.close() } }
-            tun = null
-            currentSignature = ""
-        }
+        closeTun()
 
         val zt = engine
+        engine = null
+        synchronized(joined) { joined.clear() }
+
         if (zt != null) {
             zt.onFrame = null
-            prefs.enabledNetworks().forEach { record ->
-                runCatching { zt.leave(record.nwid) }
-            }
-            zt.stop()
+            zt.onFatal = null
+            // Joining the native threads can take a moment: never do it on the
+            // main thread (notification action / onRevoke / onDestroy).
+            daemonScope.launch { runCatching { zt.stop() } }
         }
-        engine = null
 
+        val hadError = TunnelBus.phase.value == TunnelPhase.ERROR
+        val lastError = TunnelBus.error.value
         TunnelBus.reset()
         TunnelBus.node.value = TunnelBus.node.value.copy(address = "")
+        if (hadError) {
+            // Keep the failure visible after the service is gone.
+            TunnelBus.phase.value = TunnelPhase.ERROR
+            TunnelBus.error.value = lastError
+        }
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
     }
 
@@ -456,6 +567,7 @@ class KokaVpnService : VpnService() {
         const val ACTION_START = "dev.koka.zerotier.action.START"
         const val ACTION_STOP = "dev.koka.zerotier.action.STOP"
         const val ACTION_RESTART = "dev.koka.zerotier.action.RESTART"
+        const val ACTION_SYNC = "dev.koka.zerotier.action.SYNC"
 
         private const val CHANNEL_ID = "tunnel"
         private const val NOTIFICATION_ID = 1001
@@ -477,6 +589,16 @@ class KokaVpnService : VpnService() {
         fun restart(context: Context) {
             val intent = Intent(context, KokaVpnService::class.java).setAction(ACTION_RESTART)
             runCatching { ContextCompat.startForegroundService(context, intent) }
+        }
+
+        /**
+         * Applies network list changes to a running tunnel. Does nothing when the
+         * tunnel is down (the next start reads the preferences anyway).
+         */
+        fun sync(context: Context) {
+            if (!TunnelBus.serviceRunning.value) return
+            val intent = Intent(context, KokaVpnService::class.java).setAction(ACTION_SYNC)
+            runCatching { context.startService(intent) }
         }
     }
 }

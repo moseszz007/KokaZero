@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** Ethernet frame travelling between the virtual network and the TUN device. */
 class ZtFrame(
@@ -43,7 +44,7 @@ class ZtFrame(
  */
 class ZtEngine(private val store: ZtDataStore) {
 
-    private val nodeId: Long = System.currentTimeMillis()
+    private val nodeId: Long = SystemClock.elapsedRealtime() + ENGINE_SEQUENCE.incrementAndGet()
 
     private var node: Node? = null
     private var socket: DatagramSocket? = null
@@ -53,6 +54,9 @@ class ZtEngine(private val store: ZtDataStore) {
     private var receiver: Thread? = null
 
     private val deadlineLock = Any()
+
+    /** Serialises native calls that can race with node_delete(). */
+    private val nativeLock = Any()
     private val deadline = longArrayOf(0L)
 
     private val _networks = MutableStateFlow<Map<Long, VirtualNetworkConfig>>(emptyMap())
@@ -73,13 +77,19 @@ class ZtEngine(private val store: ZtDataStore) {
     private val _traffic = MutableStateFlow(TrafficStats())
     val traffic: StateFlow<TrafficStats> = _traffic.asStateFlow()
 
+    /** Set by the VPN service to react to a fatal engine error. */
+    @Volatile
+    var onFatal: ((String) -> Unit)? = null
+
     /** Set by the VPN service to push frames received from peers into the TUN. */
     @Volatile
     var onFrame: ((ZtFrame) -> Unit)? = null
 
     val isRunning: Boolean get() = running.get()
 
-    fun networkConfig(nwid: Long): VirtualNetworkConfig? = node?.networkConfig(nwid)
+    fun networkConfig(nwid: Long): VirtualNetworkConfig? = synchronized(nativeLock) {
+        node?.networkConfig(nwid)
+    }
 
     fun nodeAddress(): String = _address.value.ifBlank { store.nodeAddress().orEmpty() }
 
@@ -92,15 +102,21 @@ class ZtEngine(private val store: ZtDataStore) {
         }
 
         val fresh = Node(nodeId)
-        val initResult = fresh.init(
-            store,
-            store,
-            packetSender,
-            eventListener,
-            frameListener,
-            configListener,
-            pathChecker,
-        )
+        val initResult = try {
+            fresh.init(
+                store,
+                store,
+                packetSender,
+                eventListener,
+                frameListener,
+                configListener,
+                pathChecker,
+            )
+        } catch (t: Throwable) {
+            runCatching { fresh.close() }
+            _events.tryEmit("Node init crashed: ${t.message}")
+            return ResultCode.RESULT_FATAL_ERROR_INTERNAL
+        }
         if (initResult != ResultCode.RESULT_OK) {
             runCatching { fresh.close() }
             _events.tryEmit("Node init failed: $initResult")
@@ -141,30 +157,36 @@ class ZtEngine(private val store: ZtDataStore) {
         if (!running.getAndSet(false)) return
         runCatching { socket?.close() }
         socket = null
+
+        // Let the loops finish whatever native call they are inside before the
+        // node is deleted: findNode() in the JNI dereferences the map entry.
         ticker?.interrupt()
         receiver?.interrupt()
-        runCatching { ticker?.join(2_000) }
-        runCatching { receiver?.join(2_000) }
+        runCatching { ticker?.join(THREAD_JOIN_MS) }
+        runCatching { receiver?.join(THREAD_JOIN_MS) }
         ticker = null
         receiver = null
-        node?.let { runCatching { it.close() } }
-        node = null
+
+        synchronized(nativeLock) {
+            node?.let { runCatching { it.close() } }
+            node = null
+        }
+
         _networks.value = emptyMap()
         _peers.value = emptyList()
         _online.value = false
         _traffic.value = TrafficStats()
     }
 
-    fun join(nwid: Long): ResultCode {
+    fun join(nwid: Long): ResultCode = synchronized(nativeLock) {
         val n = node ?: return ResultCode.RESULT_FATAL_ERROR_INTERNAL
         val result = n.joinNetwork(nwid)
         if (result != ResultCode.RESULT_OK) _events.tryEmit("Join $nwid failed: $result")
-        return result
+        result
     }
 
-    fun leave(nwid: Long): ResultCode {
-        val n = node ?: return ResultCode.RESULT_FATAL_ERROR_INTERNAL
-        return n.leaveNetwork(nwid)
+    fun leave(nwid: Long): ResultCode = synchronized(nativeLock) {
+        node?.leaveNetwork(nwid) ?: ResultCode.RESULT_FATAL_ERROR_INTERNAL
     }
 
     /** Pushes an IP packet coming from the TUN device into the virtual network. */
@@ -176,21 +198,28 @@ class ZtEngine(private val store: ZtDataStore) {
         vlanId: Int,
         data: ByteArray,
     ): Boolean {
-        val n = node ?: return false
         if (!running.get()) return false
-        val result = synchronized(deadlineLock) {
-            n.processVirtualNetworkFrame(
-                nowMs(), nwid, sourceMac, destMac, etherType, vlanId, data, deadline,
-            )
+        val result = synchronized(nativeLock) {
+            val n = node ?: return false
+            synchronized(deadlineLock) {
+                n.processVirtualNetworkFrame(
+                    nowMs(), nwid, sourceMac, destMac, etherType, vlanId, data, deadline,
+                )
+            }
         }
         if (result.isFatal) {
-            _events.tryEmit("Fatal frame error: $result")
+            fail("Fatal frame error: $result")
             return false
         }
-        _traffic.value = _traffic.value.let {
-            it.copy(txBytes = it.txBytes + data.size, txPackets = it.txPackets + 1)
-        }
+        _traffic.update { it.copy(txBytes = it.txBytes + data.size, txPackets = it.txPackets + 1) }
         return true
+    }
+
+    /** Called when the native engine reports a fatal problem. */
+    private fun fail(message: String) {
+        _events.tryEmit(message)
+        running.set(false)
+        onFatal?.invoke(message)
     }
 
     private fun tickLoop(n: Node) {
@@ -199,7 +228,7 @@ class ZtEngine(private val store: ZtDataStore) {
                 val now = nowMs()
                 val result = synchronized(deadlineLock) { n.processBackgroundTasks(now, deadline) }
                 if (result.isFatal) {
-                    _events.tryEmit("Fatal background error: $result")
+                    fail("Fatal background error: $result")
                     break
                 }
                 refreshStatus(n)
@@ -224,12 +253,16 @@ class ZtEngine(private val store: ZtDataStore) {
                 udp.receive(packet)
                 val data = buffer.copyOf(packet.length)
                 val remote = packet.socketAddress as? InetSocketAddress ?: continue
-                synchronized(deadlineLock) {
+                val result = synchronized(deadlineLock) {
                     n.processWirePacket(nowMs(), -1L, remote, data, deadline)
                 }
-                _traffic.value = _traffic.value.let {
-                    it.copy(rxBytes = it.rxBytes + data.size, rxPackets = it.rxPackets + 1)
+                if (result.isFatal) {
+                    fail("Fatal wire error: $result")
+                    break
                 }
+                // Traffic counters are updated when frames cross the TUN bridge,
+                // not here: UDP packets also include keepalives and are counted
+                // twice otherwise.
             } catch (t: java.net.SocketTimeoutException) {
                 continue
             } catch (t: Throwable) {
@@ -266,7 +299,7 @@ class ZtEngine(private val store: ZtDataStore) {
             val udp = this@ZtEngine.socket ?: return -1
             return try {
                 udp.send(DatagramPacket(packetData, packetData.size, remoteAddress))
-                packetData.size
+                0
             } catch (t: Throwable) {
                 -1
             }
@@ -300,19 +333,21 @@ class ZtEngine(private val store: ZtDataStore) {
             vlanId: Long,
             frameData: ByteArray,
         ) {
-            onFrame?.invoke(
-                ZtFrame(
-                    nwid = nwid,
-                    sourceMac = sourceMac,
-                    destMac = destMac,
-                    etherType = etherType.toInt() and 0xffff,
-                    vlanId = vlanId.toInt(),
-                    data = frameData,
-                ),
-            )
-            _traffic.value = _traffic.value.let {
-                it.copy(rxBytes = it.rxBytes + frameData.size, rxPackets = it.rxPackets + 1)
-            }
+            // Never let an exception escape into native code: the engine treats
+            // it as a fatal callback failure.
+            runCatching {
+                onFrame?.invoke(
+                    ZtFrame(
+                        nwid = nwid,
+                        sourceMac = sourceMac,
+                        destMac = destMac,
+                        etherType = etherType.toInt() and 0xffff,
+                        vlanId = vlanId.toInt(),
+                        data = frameData,
+                    ),
+                )
+            }.onFailure { Log.w(TAG, "frame handler failed", it) }
+            _traffic.update { it.copy(rxBytes = it.rxBytes + frameData.size, rxPackets = it.rxPackets + 1) }
         }
     }
 
@@ -326,7 +361,7 @@ class ZtEngine(private val store: ZtDataStore) {
             _networks.value = when (operation) {
                 VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_DOWN,
                 VirtualNetworkConfigOperation.VIRTUAL_NETWORK_CONFIG_OPERATION_DESTROY,
-                -> if (config == null) current - nwid else current + (nwid to config)
+                -> current - nwid
 
                 else -> if (config == null) current else current + (nwid to config)
             }
@@ -350,6 +385,9 @@ class ZtEngine(private val store: ZtDataStore) {
         const val MAX_TICK_MS = 250L
         const val NETWORK_POLL_MS = 1_000L
         const val PEER_POLL_MS = 2_000L
+        const val THREAD_JOIN_MS = 2_000L
+
+        private val ENGINE_SEQUENCE = java.util.concurrent.atomic.AtomicLong()
     }
 }
 

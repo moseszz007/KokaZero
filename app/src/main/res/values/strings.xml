@@ -93,5 +93,16 @@
     <string name="state_enabled">enabled</string>
     <string name="state_disabled">disabled</string>
     <string name="state_offline">offline</string>
+    <string name="action_reconnect">Reconnect</string>
+    <string name="network_enable">Enable</string>
+    <string name="network_disable">Disable</string>
+    <string name="state_on">ON</string>
+    <string name="node_peers_value">Peers: %1$d</string>
+    <string name="traffic_up_value">↑ %1$s</string>
+    <string name="traffic_down_value">↓ %1$s</string>
+    <string name="value_none">—</string>
+    <string name="network_add_placeholder">8056c2e21c000001</string>
+    <string name="state_off">OFF</string>
+    <string name="consent_denied">Android needs VPN permission to create the tunnel</string>
 </resources>
 

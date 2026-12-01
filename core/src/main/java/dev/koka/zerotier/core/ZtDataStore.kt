@@ -4,6 +4,7 @@ import com.zerotier.sdk.DataStoreGetListener
 import com.zerotier.sdk.DataStorePutListener
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 
 /**
@@ -23,7 +24,10 @@ class ZtDataStore(private val root: File) : DataStoreGetListener, DataStorePutLi
         val file = resolve(name) ?: return -2
         if (!file.isFile) return -1
         return try {
-            val length = minOf(outBuffer.size.toLong(), file.length()).toInt()
+            // Never hand back a truncated object: ZeroTier would treat the
+            // partial blob as a complete one.
+            if (file.length() > outBuffer.size) return -2
+            val length = file.length().toInt()
             FileInputStream(file).use { input ->
                 var read = 0
                 while (read < length) {
@@ -42,7 +46,23 @@ class ZtDataStore(private val root: File) : DataStoreGetListener, DataStorePutLi
         val file = resolve(name) ?: return 1
         return try {
             file.parentFile?.mkdirs()
-            file.writeBytes(data)
+            // Atomic replace: a crash mid-write must never truncate identity.secret.
+            val temp = File(file.parentFile, "${file.name}.tmp")
+            FileOutputStream(temp).use { out ->
+                out.write(data)
+                out.flush()
+                out.fd.sync()
+            }
+            if (secure) {
+                temp.setReadable(false, false)
+                temp.setWritable(false, false)
+                temp.setReadable(true, true)
+                temp.setWritable(true, true)
+            }
+            if (!temp.renameTo(file)) {
+                temp.copyTo(file, overwrite = true)
+                temp.delete()
+            }
             0
         } catch (e: IOException) {
             1
@@ -63,8 +83,8 @@ class ZtDataStore(private val root: File) : DataStoreGetListener, DataStorePutLi
         val file = File(root, "identity.public")
         if (!file.isFile) return null
         val identity = runCatching { file.readText().trim() }.getOrNull() ?: return null
-        val hex = identity.substringBefore(':').trim()
-        if (hex.length !in 10..16) return null
+        val hex = identity.substringBefore(':').trim().lowercase()
+        if (!hex.matches(Regex("[0-9a-f]{10}"))) return null
         val value = hex.toULongOrNull(16) ?: return null
         return formatNodeAddress(value.toLong())
     }

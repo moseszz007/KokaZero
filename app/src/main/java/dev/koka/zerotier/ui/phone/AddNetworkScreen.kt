@@ -2,6 +2,8 @@ package dev.koka.zerotier.ui.phone
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +56,9 @@ fun AddNetworkScreen(
     onBack: () -> Unit,
     onAdd: (String) -> AddNetworkResult,
 ) {
-    var input by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf<String?>(null) }
-    var isError by remember { mutableStateOf(false) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var isError by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val focus = LocalFocusManager.current
 
@@ -64,9 +68,14 @@ fun AddNetworkScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Koka.Background),
+            .background(Koka.background),
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+        ) {
             KokaTopBar(
                 title = stringResource(R.string.network_add_title),
                 onBack = onBack,
@@ -83,7 +92,7 @@ fun AddNetworkScreen(
                 Text(
                     text = stringResource(R.string.network_add_subtitle),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Koka.Muted,
+                    color = Koka.muted,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(22.dp))
@@ -100,16 +109,16 @@ fun AddNetworkScreen(
                     textStyle = MonoStyle.copy(fontSize = 18.sp),
                     placeholder = {
                         Text(
-                            text = "8056c2e21c000001",
+                            text = stringResource(R.string.network_add_placeholder),
                             style = MonoStyle.copy(fontSize = 18.sp),
-                            color = Koka.Outline,
+                            color = Koka.muted,
                         )
                     },
                     supportingText = {
                         Text(
                             text = stringResource(R.string.network_add_hint),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Koka.Outline,
+                            color = Koka.muted,
                         )
                     },
                     keyboardOptions = KeyboardOptions(
@@ -118,12 +127,12 @@ fun AddNetworkScreen(
                     isError = isError,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Koka.Mint,
-                        unfocusedBorderColor = Koka.Outline,
-                        errorBorderColor = Koka.Danger,
-                        cursorColor = Koka.Mint,
-                        focusedTextColor = Koka.OnSurface,
-                        unfocusedTextColor = Koka.OnSurface,
+                        focusedBorderColor = Koka.mint,
+                        unfocusedBorderColor = Koka.outline,
+                        errorBorderColor = Koka.danger,
+                        cursorColor = Koka.mint,
+                        focusedTextColor = Koka.onSurface,
+                        unfocusedTextColor = Koka.onSurface,
                     ),
                 )
 
@@ -132,7 +141,7 @@ fun AddNetworkScreen(
                     Text(
                         text = message!!,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (isError) Koka.Danger else Koka.Mint,
+                        color = if (isError) Koka.danger else Koka.mint,
                     )
                 }
 
@@ -153,8 +162,8 @@ fun AddNetworkScreen(
                         },
                         modifier = Modifier.weight(1f).height(50.dp),
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, Koka.Outline),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Koka.OnSurface),
+                        border = BorderStroke(1.dp, Koka.outline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Koka.onSurface),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_copy),
@@ -192,7 +201,7 @@ fun AddNetworkScreen(
                         modifier = Modifier.weight(1f).height(50.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Koka.Mint,
+                            containerColor = Koka.mint,
                             contentColor = Color(0xFF00261A),
                         ),
                     ) {

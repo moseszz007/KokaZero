@@ -42,7 +42,7 @@ fun AboutScreen(onBack: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Koka.Background),
+            .background(Koka.background),
     ) {
         Column(
             Modifier
@@ -63,18 +63,18 @@ fun AboutScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Koka.OnSurface,
+                    color = Koka.onSurface,
                 )
                 Text(
                     text = BuildConfig.VERSION_NAME,
                     style = MonoStyle,
-                    color = Koka.Muted,
+                    color = Koka.muted,
                 )
                 Spacer(Modifier.height(20.dp))
                 Text(
                     text = stringResource(R.string.about_body),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Koka.Muted,
+                    color = Koka.muted,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(24.dp))
@@ -82,8 +82,8 @@ fun AboutScreen(onBack: () -> Unit) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    color = Koka.Surface,
-                    border = BorderStroke(1.dp, Koka.Outline),
+                    color = Koka.surface,
+                    border = BorderStroke(1.dp, Koka.outline),
                 ) {
                     Column(Modifier.padding(18.dp)) {
                         Row(
@@ -93,20 +93,20 @@ fun AboutScreen(onBack: () -> Unit) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_shield),
                                 contentDescription = null,
-                                tint = Koka.Mint,
+                                tint = Koka.mint,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
                                 text = stringResource(R.string.about_license),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = Koka.OnSurface,
+                                color = Koka.onSurface,
                             )
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
                             text = stringResource(R.string.about_disclaimer),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Koka.Muted,
+                            color = Koka.muted,
                         )
                     }
                 }
@@ -118,8 +118,8 @@ fun AboutScreen(onBack: () -> Unit) {
                         .fillMaxWidth()
                         .clickable { uri.openUri("https://www.zerotier.com/") },
                     shape = RoundedCornerShape(20.dp),
-                    color = Koka.Surface,
-                    border = BorderStroke(1.dp, Koka.Outline),
+                    color = Koka.surface,
+                    border = BorderStroke(1.dp, Koka.outline),
                 ) {
                     Row(
                         modifier = Modifier.padding(18.dp),
@@ -129,13 +129,13 @@ fun AboutScreen(onBack: () -> Unit) {
                         Icon(
                             painter = painterResource(R.drawable.ic_globe),
                             contentDescription = null,
-                            tint = Koka.Periwinkle,
+                            tint = Koka.periwinkle,
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
                             text = "zerotier.com",
                             style = MaterialTheme.typography.titleMedium,
-                            color = Koka.OnSurface,
+                            color = Koka.onSurface,
                         )
                     }
                 }

@@ -18,4 +18,5 @@
     <string name="channel_tunnel">Tunnel</string>
     <string name="channel_tunnel_description">Persistent status of the KokaZero VPN tunnel</string>
     <string name="action_disconnect">Disconnect</string>
+    <string name="koka_connected_to">Connected: %1$s</string>
 </resources>

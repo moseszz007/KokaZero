@@ -6,9 +6,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,11 +49,23 @@ fun PhoneApp(viewModel: KokaViewModel = viewModel()) {
     }
 
     BackHandler(enabled = route != Route.HOME) {
-        route = Route.HOME
+        route = when (route) {
+            Route.ABOUT -> Route.SETTINGS
+            else -> Route.HOME
+        }
+    }
+
+    // A network can disappear while its details screen is open (removed from the
+    // TV remote, restored process, ...). Never leave the user on a blank screen.
+    LaunchedEffect(route, state.networks) {
+        if (route == Route.DETAILS && state.networks.none { it.record.nwid == selected }) {
+            route = Route.HOME
+        }
     }
 
     KokaTheme(darkTheme = darkTheme) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Koka.Background) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Koka.background) {
+            Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
             AnimatedContent(
                 targetState = route,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -75,7 +92,7 @@ fun PhoneApp(viewModel: KokaViewModel = viewModel()) {
                     Route.SETTINGS -> SettingsScreen(
                         state = state,
                         onBack = { route = Route.HOME },
-                        onSave = viewModel::saveSettings,
+                        onChange = viewModel::changeSettings,
                         onWipe = viewModel::wipeIdentity,
                         onAbout = { route = Route.ABOUT },
                     )
@@ -96,8 +113,10 @@ fun PhoneApp(viewModel: KokaViewModel = viewModel()) {
                         onToggleNetwork = viewModel::setEnabled,
                         onAddNetwork = { route = Route.ADD },
                         onSettings = { route = Route.SETTINGS },
+                        onReconnect = viewModel::reconnect,
                     )
                 }
+            }
             }
         }
     }

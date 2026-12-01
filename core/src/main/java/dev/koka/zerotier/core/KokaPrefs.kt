@@ -12,6 +12,7 @@ class KokaPrefs(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    @Synchronized
     fun networks(): List<NetworkRecord> {
         val raw = prefs.getString(KEY_NETWORKS, null) ?: return emptyList()
         return runCatching {
@@ -21,7 +22,7 @@ class KokaPrefs(context: Context) {
                     val o = array.getJSONObject(i)
                     add(
                         NetworkRecord(
-                            nwid = o.getLong("nwid"),
+                            nwid = o.optLong("nwid", 0L),
                             label = o.optString("label", ""),
                             enabled = o.optBoolean("enabled", true),
                             allowManaged = o.optBoolean("allowManaged", true),
@@ -36,6 +37,7 @@ class KokaPrefs(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    @Synchronized
     fun saveNetworks(networks: List<NetworkRecord>) {
         val array = JSONArray()
         networks.forEach { n ->
@@ -55,16 +57,19 @@ class KokaPrefs(context: Context) {
         prefs.edit().putString(KEY_NETWORKS, array.toString()).apply()
     }
 
+    @Synchronized
     fun addNetwork(nwid: Long): Boolean {
         if (networks().any { it.nwid == nwid }) return false
         saveNetworks(networks() + NetworkRecord(nwid = nwid))
         return true
     }
 
+    @Synchronized
     fun removeNetwork(nwid: Long) {
         saveNetworks(networks().filterNot { it.nwid == nwid })
     }
 
+    @Synchronized
     fun updateNetwork(nwid: Long, transform: (NetworkRecord) -> NetworkRecord) {
         saveNetworks(networks().map { if (it.nwid == nwid) transform(it) else it })
     }
@@ -87,10 +92,7 @@ class KokaPrefs(context: Context) {
             .apply()
     }
 
-    /** Set when the user explicitly stopped the tunnel, so boot receivers stay quiet. */
-    var wasRunningWhenStopped: Boolean
-        get() = prefs.getBoolean(KEY_WAS_RUNNING, false)
-        set(value) = prefs.edit().putBoolean(KEY_WAS_RUNNING, value).apply()
+
 
     private companion object {
         const val FILE = "kokazero"
@@ -99,6 +101,5 @@ class KokaPrefs(context: Context) {
         const val KEY_NOTIFICATION = "notification_details"
         const val KEY_THEME = "theme_mode"
         const val KEY_PLANET = "planet"
-        const val KEY_WAS_RUNNING = "was_running"
     }
 }
