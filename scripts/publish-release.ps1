@@ -45,6 +45,9 @@ $body = @{
     generate_release_notes = $false
 } | ConvertTo-Json
 
+# PowerShell 5.1 would otherwise send the JSON as ISO-8859-1 and mangle Cyrillic.
+$bodyBytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+
 $existing = $null
 try {
     $existing = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/tags/$Tag" -Headers $headers
@@ -57,7 +60,7 @@ if ($existing) {
     $release = $existing
 } else {
     $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repo/releases" `
-        -Headers $headers -ContentType "application/json" -Body $body
+        -Headers $headers -ContentType "application/json; charset=utf-8" -Body $bodyBytes
     Write-Host "Created release $($release.html_url)" -ForegroundColor Green
 }
 

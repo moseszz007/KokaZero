@@ -7,6 +7,20 @@
 > KokaZero не связан с ZeroTier, Inc. Движок ZeroTier используется по лицензии MPL-2.0.
 > Код приложения — MPL-2.0.
 
+## Скачать
+
+Готовый APK для телефона **и** Android TV (один файл на всё):
+
+**[KokaZero-0.1.0-universal.apk](https://github.com/moseszz007/KokaZero/releases/download/v0.1.0/KokaZero-0.1.0-universal.apk)** —
+34 МБ, Android 8.0+ (minSdk 26), ABI: `arm64-v8a`, `armeabi-v7a`, `x86_64`.
+Список изменений: [v0.1.0](https://github.com/moseszz007/KokaZero/releases/tag/v0.1.0).
+
+```powershell
+adb install -r KokaZero-0.1.0-universal.apk
+```
+
+Инструкция по установке на ТВ и телефон — `docs/INSTALL.md`.
+
 ## Возможности
 
 - **Телефон и ТВ в одном APK.** `MainActivity` для смартфона, `TvMainActivity` с
