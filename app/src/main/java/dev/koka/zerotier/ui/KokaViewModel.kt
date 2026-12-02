@@ -8,6 +8,7 @@ import dev.koka.zerotier.core.KokaPrefs
 import dev.koka.zerotier.core.KokaSettings
 import dev.koka.zerotier.core.NetworkRecord
 import dev.koka.zerotier.core.NetworkView
+import dev.koka.zerotier.core.PeerView
 import dev.koka.zerotier.core.TrafficStats
 import dev.koka.zerotier.core.TunnelPhase
 import dev.koka.zerotier.core.ZtDataStore
@@ -45,6 +46,8 @@ data class UiState(
     val coreError: String? = null,
     /** Recently used network ids, newest first. */
     val recent: List<Long> = emptyList(),
+    /** Peers with their physical paths, for diagnostics. */
+    val peerList: List<PeerView> = emptyList(),
 ) {
     val connecting: Boolean get() = phase == TunnelPhase.CONNECTING
     val connected: Boolean get() = phase == TunnelPhase.ON
@@ -83,6 +86,7 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
             coreAvailable = tunnel.node.available,
             coreError = tunnel.node.error,
             recent = recentIds,
+            peerList = tunnel.node.peerList,
         )
     }.stateIn(
         scope = viewModelScope,

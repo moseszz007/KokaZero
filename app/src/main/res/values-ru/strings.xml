@@ -124,4 +124,15 @@
     <string name="settings_always_on_on">включён в системе</string>
     <string name="settings_always_on_off">не настроен</string>
     <string name="settings_always_on_adb">На этом устройстве нет экрана VPN. Включите один раз по ADB:</string>
+    <string name="diagnostics_title">Диагностика</string>
+    <string name="diagnostics_node">Узел</string>
+    <string name="diagnostics_networks">Сети</string>
+    <string name="diagnostics_peers">Пиры</string>
+    <string name="diagnostics_paths">Пути</string>
+    <string name="diagnostics_no_peers">Пиров пока нет</string>
+    <string name="diagnostics_copy">Скопировать отчёт</string>
+    <string name="diagnostics_report_copied">Отчёт скопирован</string>
+    <string name="diagnostics_hint">Если что-то не подключается, пришлите этот отчёт.</string>
+    <string name="settings_diagnostics">Диагностика</string>
+    <string name="settings_diagnostics_desc">Состояние узла, маршруты и пути до пиров</string>
 </resources>

@@ -31,6 +31,7 @@ private object TvRoute {
     const val ADD = "add"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
+    const val DIAGNOSTICS = "diagnostics"
 }
 
 @Composable
@@ -90,9 +91,15 @@ fun TvApp(viewModel: KokaViewModel = viewModel()) {
                         onChange = viewModel::changeSettings,
                         onWipe = viewModel::wipeIdentity,
                         onAbout = { route = TvRoute.ABOUT },
+                        onDiagnostics = { route = TvRoute.DIAGNOSTICS },
                     )
 
                     TvRoute.ABOUT -> TvAboutScreen(onBack = { route = TvRoute.SETTINGS })
+
+                    TvRoute.DIAGNOSTICS -> dev.koka.zerotier.ui.phone.DiagnosticsScreen(
+                        state = state,
+                        onBack = { route = TvRoute.SETTINGS },
+                    )
 
                     else -> TvHomeScreen(
                         state = state,

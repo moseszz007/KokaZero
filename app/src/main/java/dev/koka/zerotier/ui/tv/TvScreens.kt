@@ -757,6 +757,7 @@ fun TvSettingsScreen(
     onChange: ((KokaSettings) -> KokaSettings) -> Unit,
     onWipe: () -> Unit,
     onAbout: () -> Unit,
+    onDiagnostics: () -> Unit,
 ) {
     var confirmWipe by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -857,6 +858,13 @@ fun TvSettingsScreen(
                                 runCatching { context.startActivity(intent) }
                             }
                         },
+                    )
+                }
+                item {
+                    TvSettingRow(
+                        title = stringResource(R.string.settings_diagnostics),
+                        value = stringResource(R.string.settings_diagnostics_desc),
+                        onClick = onDiagnostics,
                     )
                 }
                 item {

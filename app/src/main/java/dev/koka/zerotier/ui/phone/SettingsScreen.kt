@@ -66,6 +66,7 @@ fun SettingsScreen(
     onChange: ((KokaSettings) -> KokaSettings) -> Unit,
     onWipe: () -> Unit,
     onAbout: () -> Unit,
+    onDiagnostics: () -> Unit,
 ) {
     var showWipe by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
@@ -257,6 +258,33 @@ fun SettingsScreen(
                             modifier = Modifier.size(18.dp),
                         )
                     }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onDiagnostics)
+                        .padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_diagnostics),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Koka.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_diagnostics_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Koka.muted,
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron),
+                        contentDescription = null,
+                        tint = Koka.outline,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
 
                 Row(

@@ -123,5 +123,16 @@
     <string name="settings_always_on_on">enabled in the system</string>
     <string name="settings_always_on_off">not configured</string>
     <string name="settings_always_on_adb">This device has no VPN settings screen. Enable it once over ADB:</string>
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_node">Node</string>
+    <string name="diagnostics_networks">Networks</string>
+    <string name="diagnostics_peers">Peers</string>
+    <string name="diagnostics_paths">Paths</string>
+    <string name="diagnostics_no_peers">No peers yet</string>
+    <string name="diagnostics_copy">Copy report</string>
+    <string name="diagnostics_report_copied">Report copied</string>
+    <string name="diagnostics_hint">If something does not connect, send this report.</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_diagnostics_desc">Node state, routes and peer paths</string>
 </resources>
 

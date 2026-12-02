@@ -19,6 +19,9 @@ import com.zerotier.sdk.VirtualNetworkConfig
 import dev.koka.zerotier.core.KokaPrefs
 import dev.koka.zerotier.core.NetworkRecord
 import dev.koka.zerotier.core.NetworkView
+import dev.koka.zerotier.core.PeerPath
+import dev.koka.zerotier.core.PeerView
+import dev.koka.zerotier.core.formatNodeAddress
 import dev.koka.zerotier.core.NodeView
 import dev.koka.zerotier.core.TunnelPhase
 import dev.koka.zerotier.core.ZtDataStore
@@ -222,7 +225,27 @@ class KokaVpnService : VpnService() {
         }
         observers += scope.launch {
             zt.peers.collect { peers ->
-                TunnelBus.node.value = TunnelBus.node.value.copy(peers = peers.size)
+                // Peer timestamps are elapsedRealtime-based, not epoch.
+                val now = android.os.SystemClock.elapsedRealtime()
+                TunnelBus.node.value = TunnelBus.node.value.copy(
+                    peers = peers.size,
+                    peerList = peers.map { peer ->
+                        PeerView(
+                            address = formatNodeAddress(peer.address),
+                            role = peer.role.name.removePrefix("PEER_ROLE_").lowercase(),
+                            latency = peer.latency,
+                            paths = peer.paths.mapNotNull { path ->
+                                val endpoint = path.address ?: return@mapNotNull null
+                                PeerPath(
+                                    endpoint = "${endpoint.address?.hostAddress}:${endpoint.port}",
+                                    preferred = path.preferred,
+                                    lastSendAgoMs = if (path.lastSend > 0) now - path.lastSend else -1,
+                                    lastReceiveAgoMs = if (path.lastReceive > 0) now - path.lastReceive else -1,
+                                )
+                            },
+                        )
+                    },
+                )
             }
         }
         observers += scope.launch {

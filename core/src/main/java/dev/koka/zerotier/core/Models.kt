@@ -54,6 +54,23 @@ data class NodeView(
     val online: Boolean,
     val version: String,
     val peers: Int,
+    /** Peer details for the diagnostics screen; empty unless connected. */
+    val peerList: List<PeerView> = emptyList(),
+)
+
+/** One ZeroTier peer as shown on the diagnostics screen. */
+data class PeerView(
+    val address: String,
+    val role: String,
+    val latency: Int,
+    val paths: List<PeerPath>,
+)
+
+data class PeerPath(
+    val endpoint: String,
+    val preferred: Boolean,
+    val lastSendAgoMs: Long,
+    val lastReceiveAgoMs: Long,
 )
 
 data class TrafficStats(

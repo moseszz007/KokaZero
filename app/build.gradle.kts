@@ -26,8 +26,8 @@ android {
         applicationId = "dev.koka.zerotier"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.1.10"
+        versionCode = 13
+        versionName = "0.1.12"
 
         vectorDrawables {
             useSupportLibrary = true

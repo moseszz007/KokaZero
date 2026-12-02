@@ -32,6 +32,7 @@ private object Route {
     const val ADD = "add"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
+    const val DIAGNOSTICS = "diagnostics"
 }
 
 @Composable
@@ -96,9 +97,15 @@ fun PhoneApp(viewModel: KokaViewModel = viewModel()) {
                         onChange = viewModel::changeSettings,
                         onWipe = viewModel::wipeIdentity,
                         onAbout = { route = Route.ABOUT },
+                        onDiagnostics = { route = Route.DIAGNOSTICS },
                     )
 
                     Route.ABOUT -> AboutScreen(onBack = { route = Route.SETTINGS })
+
+                    Route.DIAGNOSTICS -> DiagnosticsScreen(
+                        state = state,
+                        onBack = { route = Route.SETTINGS },
+                    )
 
                     else -> HomeScreen(
                         state = state,
