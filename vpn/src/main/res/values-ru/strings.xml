@@ -20,4 +20,5 @@
     <string name="action_disconnect">Отключить</string>
     <string name="koka_connected_to">Подключено: %1$s</string>
     <string name="koka_no_addresses">Сеть подключена, ждём адрес от контроллера</string>
+    <string name="koka_consent_needed">Для автозапуска нужно разрешение на VPN. Откройте KokaZero и подключитесь.</string>
 </resources>

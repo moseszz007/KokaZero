@@ -425,6 +425,16 @@ class KokaVpnService : VpnService() {
             currentSignature = ""
             TunnelBus.phase.value = TunnelPhase.ERROR
             TunnelBus.error.value = getString(R.string.koka_tun_failed)
+            // One quiet recovery attempt: the interface can disappear when the
+            // system restarts networking (Wi-Fi switch, doze wake-up, ...).
+            daemonScope.launch {
+                delay(3_000)
+                val current = engine
+                if (current != null && prefs.enabledNetworks().isNotEmpty()) {
+                    synchronized(tunLock) { currentSignature = "" }
+                    rebuildIfNeeded(current.networks.value)
+                }
+            }
         }
         bridge = created
         zt.onFrame = { frame -> created.onFrame(frame) }

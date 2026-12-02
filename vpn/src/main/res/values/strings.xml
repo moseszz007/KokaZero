@@ -20,4 +20,5 @@
     <string name="action_disconnect">Disconnect</string>
     <string name="koka_connected_to">Connected: %1$s</string>
     <string name="koka_no_addresses">Network is connected, waiting for an address from the controller</string>
+    <string name="koka_consent_needed">Autostart needs the VPN permission. Open KokaZero and reconnect.</string>
 </resources>
