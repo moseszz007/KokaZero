@@ -96,6 +96,12 @@ fun SettingsScreen(
                     checked = state.settings.showNotificationDetails,
                     onCheckedChange = { value -> onChange { it.copy(showNotificationDetails = value) } },
                 )
+                ToggleRow(
+                    title = stringResource(R.string.settings_single_network),
+                    subtitle = stringResource(R.string.settings_single_network_desc),
+                    checked = state.settings.singleNetwork,
+                    onCheckedChange = { value -> onChange { it.copy(singleNetwork = value) } },
+                )
             }
 
             SectionHeader(

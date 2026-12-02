@@ -81,6 +81,7 @@ class KokaPrefs(context: Context) {
         showNotificationDetails = prefs.getBoolean(KEY_NOTIFICATION, true),
         themeMode = prefs.getString(KEY_THEME, "dark") ?: "dark",
         customPlanet = prefs.getString(KEY_PLANET, "") ?: "",
+        singleNetwork = prefs.getBoolean(KEY_SINGLE, true),
     )
 
     fun saveSettings(settings: KokaSettings) {
@@ -89,6 +90,7 @@ class KokaPrefs(context: Context) {
             .putBoolean(KEY_NOTIFICATION, settings.showNotificationDetails)
             .putString(KEY_THEME, settings.themeMode)
             .putString(KEY_PLANET, settings.customPlanet)
+            .putBoolean(KEY_SINGLE, settings.singleNetwork)
             .apply()
     }
 
@@ -101,5 +103,6 @@ class KokaPrefs(context: Context) {
         const val KEY_NOTIFICATION = "notification_details"
         const val KEY_THEME = "theme_mode"
         const val KEY_PLANET = "planet"
+        const val KEY_SINGLE = "single_network"
     }
 }

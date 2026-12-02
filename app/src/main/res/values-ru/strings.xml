@@ -105,4 +105,8 @@
     <string name="network_add_placeholder">8056c2e21c000001</string>
     <string name="state_off">ВЫКЛ</string>
     <string name="consent_denied">Для туннеля нужно разрешение Android на VPN</string>
+    <string name="state_active">активна</string>
+    <string name="networks_single_hint">Нажмите на кружок, чтобы переключить туннель на эту сеть.</string>
+    <string name="settings_single_network">Одна сеть за раз</string>
+    <string name="settings_single_network_desc">Переключение заменяет текущую сеть, а не подключает все сразу</string>
 </resources>

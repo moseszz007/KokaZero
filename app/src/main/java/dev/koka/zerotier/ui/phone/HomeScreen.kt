@@ -2,6 +2,7 @@ package dev.koka.zerotier.ui.phone
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,7 @@ fun HomeScreen(
     onAddNetwork: () -> Unit,
     onSettings: () -> Unit,
     onReconnect: () -> Unit,
+    onActivateNetwork: (Long) -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -136,14 +138,27 @@ fun HomeScreen(
                 )
             }
 
+            if (state.settings.singleNetwork && state.networks.size > 1) {
+                item {
+                    Text(
+                        text = stringResource(R.string.networks_single_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Koka.muted,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+            }
+
             if (state.networks.isEmpty()) {
                 item { EmptyNetworksCard(onAddNetwork) }
             } else {
                 items(state.networks, key = { it.record.nwid }) { row ->
                     NetworkCard(
                         row = row,
+                        singleMode = state.settings.singleNetwork,
                         onClick = { onOpenNetwork(row.record.nwid) },
                         onToggle = { enabled -> onToggleNetwork(row.record.nwid, enabled) },
+                        onActivate = { onActivateNetwork(row.record.nwid) },
                     )
                 }
             }
@@ -261,8 +276,10 @@ private fun HeroPanel(state: UiState, onToggle: () -> Unit, onReconnect: () -> U
 @Composable
 private fun NetworkCard(
     row: NetworkRow,
+    singleMode: Boolean,
     onClick: () -> Unit,
     onToggle: (Boolean) -> Unit,
+    onActivate: () -> Unit,
 ) {
     val runtime = row.runtime
     val healthy = runtime?.ok == true
@@ -333,16 +350,20 @@ private fun NetworkCard(
                 }
             }
 
-            Switch(
-                checked = row.record.enabled,
-                onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Koka.background,
-                    checkedTrackColor = Koka.mint,
-                    uncheckedThumbColor = Koka.muted,
-                    uncheckedTrackColor = Koka.surfaceHigh,
-                ),
-            )
+            if (singleMode) {
+                SelectionDot(selected = row.record.enabled, onClick = onActivate)
+            } else {
+                Switch(
+                    checked = row.record.enabled,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Koka.background,
+                        checkedTrackColor = Koka.mint,
+                        uncheckedThumbColor = Koka.muted,
+                        uncheckedTrackColor = Koka.surfaceHigh,
+                    ),
+                )
+            }
             Icon(
                 painter = painterResource(R.drawable.ic_chevron),
                 contentDescription = null,
@@ -421,6 +442,32 @@ private fun CoreMissingCard(error: String?) {
                 Spacer(Modifier.height(6.dp))
                 Text(text = error, style = MonoStyle, color = Koka.muted)
             }
+        }
+    }
+}
+
+/** Radio-style selector used when only one network can be active at a time. */
+@Composable
+private fun SelectionDot(selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .border(2.dp, if (selected) Koka.mint else Koka.outline, CircleShape),
+        )
+        if (selected) {
+            Box(
+                Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(Koka.mint),
+            )
         }
     }
 }

@@ -206,7 +206,11 @@ fun TvHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(state.networks, key = { it.record.nwid }) { row ->
-                    TvNetworkCard(row = row, onClick = { onOpenNetwork(row.record.nwid) })
+                    TvNetworkCard(
+                        row = row,
+                        singleMode = state.settings.singleNetwork,
+                        onClick = { onOpenNetwork(row.record.nwid) },
+                    )
                 }
                 item {
                     TvFocusCard(
@@ -236,7 +240,7 @@ fun TvHomeScreen(
 }
 
 @Composable
-private fun TvNetworkCard(row: NetworkRow, onClick: () -> Unit) {
+private fun TvNetworkCard(row: NetworkRow, singleMode: Boolean, onClick: () -> Unit) {
     val healthy = row.runtime?.ok == true
     val accent = when {
         healthy -> Koka.mint
@@ -275,6 +279,10 @@ private fun TvNetworkCard(row: NetworkRow, onClick: () -> Unit) {
             }
             Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
+                if (singleMode && row.record.enabled) {
+                    TvPill(text = stringResource(R.string.state_active), color = Koka.mint)
+                    Spacer(Modifier.height(6.dp))
+                }
                 TvPill(
                     text = row.runtime?.statusText ?: stringResource(if (row.record.enabled) R.string.state_enabled else R.string.state_disabled),
                     color = accent,

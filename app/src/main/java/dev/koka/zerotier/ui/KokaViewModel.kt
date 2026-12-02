@@ -96,6 +96,9 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
         val nwid = parseNwid(raw) ?: return AddNetworkResult.INVALID
         if (prefs.networks().any { it.nwid == nwid }) return AddNetworkResult.DUPLICATE
         prefs.addNetwork(nwid)
+        if (prefs.settings().singleNetwork) {
+            prefs.saveNetworks(prefs.networks().map { it.copy(enabled = it.nwid == nwid) })
+        }
         refresh()
         restartIfRunning()
         return AddNetworkResult.ADDED
@@ -108,10 +111,20 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setEnabled(nwid: Long, enabled: Boolean) {
-        prefs.updateNetwork(nwid) { it.copy(enabled = enabled) }
+        if (enabled && prefs.settings().singleNetwork) {
+            // Single-network mode: enabling a network switches to it, so the
+            // others are disabled instead of joining everything at once.
+            val selected = prefs.networks().map { it.copy(enabled = it.nwid == nwid) }
+            prefs.saveNetworks(selected)
+        } else {
+            prefs.updateNetwork(nwid) { it.copy(enabled = enabled) }
+        }
         refresh()
         restartIfRunning()
     }
+
+    /** Makes [nwid] the network the tunnel uses. */
+    fun activate(nwid: Long) = setEnabled(nwid, true)
 
     fun rename(nwid: Long, label: String) {
         prefs.updateNetwork(nwid) { it.copy(label = label.trim()) }

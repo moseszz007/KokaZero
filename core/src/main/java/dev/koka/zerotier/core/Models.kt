@@ -22,6 +22,11 @@ data class KokaSettings(
     val showNotificationDetails: Boolean = true,
     val themeMode: String = "dark",
     val customPlanet: String = "",
+    /**
+     * When true only one network is joined at a time: picking a network in the
+     * list switches the tunnel to it. False joins every enabled network.
+     */
+    val singleNetwork: Boolean = true,
 )
 
 /** Snapshot of one network, merged from the node config and local preferences. */

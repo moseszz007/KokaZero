@@ -242,8 +242,16 @@ class KokaVpnService : VpnService() {
             // tunnel with a VPN indicator on the status bar.
             closeTun()
             currentSignature = ""
-            TunnelBus.phase.value = TunnelPhase.CONNECTING
             TunnelBus.error.value = null
+
+            if (prefs.enabledNetworks().isEmpty()) {
+                // The user disabled every network (or switched to one that is
+                // still being configured): a tunnel without routes is useless.
+                TunnelBus.phase.value = TunnelPhase.OFF
+                stopSelf()
+            } else {
+                TunnelBus.phase.value = TunnelPhase.CONNECTING
+            }
             return
         }
 

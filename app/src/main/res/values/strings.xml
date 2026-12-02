@@ -104,5 +104,9 @@
     <string name="network_add_placeholder">8056c2e21c000001</string>
     <string name="state_off">OFF</string>
     <string name="consent_denied">Android needs VPN permission to create the tunnel</string>
+    <string name="state_active">active</string>
+    <string name="networks_single_hint">Tap the circle to switch the tunnel to that network.</string>
+    <string name="settings_single_network">One network at a time</string>
+    <string name="settings_single_network_desc">Switching networks replaces the current one instead of joining all of them</string>
 </resources>
 

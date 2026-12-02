@@ -114,6 +114,7 @@ fun PhoneApp(viewModel: KokaViewModel = viewModel()) {
                         onAddNetwork = { route = Route.ADD },
                         onSettings = { route = Route.SETTINGS },
                         onReconnect = viewModel::reconnect,
+                        onActivateNetwork = viewModel::activate,
                     )
                 }
             }
