@@ -13,7 +13,7 @@
 
 **[KokaZero-0.1.2-universal.apk](https://github.com/moseszz007/KokaZero/releases/download/v0.1.2/KokaZero-0.1.2-universal.apk)** —
 50 МБ, Android 8.0+ (minSdk 26), ABI: `arm64-v8a`, `armeabi-v7a`, `x86_64`.
-Список изменений: [CHANGELOG.md](CHANGELOG.md) · [v0.1.1](https://github.com/moseszz007/KokaZero/releases/tag/v0.1.2).
+Список изменений: [CHANGELOG.md](CHANGELOG.md) · [v0.1.2](https://github.com/moseszz007/KokaZero/releases/tag/v0.1.2).
 
 ```powershell
 adb install -r KokaZero-0.1.2-universal.apk
