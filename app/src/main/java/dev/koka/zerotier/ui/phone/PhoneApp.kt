@@ -105,6 +105,7 @@ fun PhoneApp(viewModel: KokaViewModel = viewModel()) {
                     Route.DIAGNOSTICS -> DiagnosticsScreen(
                         state = state,
                         onBack = { route = Route.SETTINGS },
+                        onRefreshConfig = viewModel::refreshNetworkConfig,
                     )
 
                     else -> HomeScreen(

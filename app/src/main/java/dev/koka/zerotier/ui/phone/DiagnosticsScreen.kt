@@ -47,6 +47,7 @@ import dev.koka.zerotier.ui.theme.MonoStyle
 fun DiagnosticsScreen(
     state: UiState,
     onBack: () -> Unit,
+    onRefreshConfig: () -> Unit = {},
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -138,6 +139,25 @@ fun DiagnosticsScreen(
                 EmptyLine(stringResource(R.string.diagnostics_no_peers))
             } else {
                 state.peerList.forEach { peer -> PeerCard(peer) }
+            }
+
+            OutlinedButton(
+                onClick = onRefreshConfig,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Koka.outline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Koka.onSurface),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_refresh),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("Обновить конфигурацию сети")
             }
 
             OutlinedButton(
@@ -260,6 +280,10 @@ fun buildReport(state: UiState): String = buildString {
         appendLine("  ips=${row.runtime?.ips ?: emptyList<String>()}")
         appendLine("  routes=${row.runtime?.routes ?: emptyList<String>()}")
         appendLine("  dns=${row.runtime?.dns ?: emptyList<String>()} mtu=${row.runtime?.mtu ?: 0}")
+        appendLine(
+            "  flags: broadcast=${row.runtime?.broadcastEnabled} bridge=${row.runtime?.bridgeEnabled} " +
+                "dhcp=${row.runtime?.dhcpEnabled} private=${row.runtime?.isPrivate}",
+        )
     }
     state.peerList.forEach { peer ->
         appendLine("peer ${peer.address} role=${peer.role} latency=${peer.latency}")

@@ -99,6 +99,7 @@ fun TvApp(viewModel: KokaViewModel = viewModel()) {
                     TvRoute.DIAGNOSTICS -> dev.koka.zerotier.ui.phone.DiagnosticsScreen(
                         state = state,
                         onBack = { route = TvRoute.SETTINGS },
+                        onRefreshConfig = viewModel::refreshNetworkConfig,
                     )
 
                     else -> TvHomeScreen(

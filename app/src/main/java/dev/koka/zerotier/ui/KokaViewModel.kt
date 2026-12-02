@@ -187,6 +187,25 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
         identity.value = store.nodeAddress().orEmpty()
     }
 
+    /**
+     * Drops the cached network configurations and restarts the tunnel.
+     *
+     * The node stores the last netconf per network in `networks.d/` and may keep
+     * serving a stale copy (for example one saved before "enable broadcast" was
+     * turned on), which breaks multicast discovery while looking perfectly
+     * connected otherwise.
+     */
+    fun refreshNetworkConfig() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            runCatching { File(app.filesDir, "zerotier/networks.d").deleteRecursively() }
+            if (TunnelBus.serviceRunning.value) {
+                runCatching { KokaVpnService.restart(app) }
+            }
+            refresh()
+        }
+    }
+
     /** A network was added from outside the UI (phone pairing page). */
     fun onExternalNetworkAdded() {
         refresh()
