@@ -28,6 +28,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,8 +47,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
+import android.content.Intent
 import dev.koka.zerotier.BuildConfig
 import dev.koka.zerotier.R
+import dev.koka.zerotier.ui.isAlwaysOnVpn
+import dev.koka.zerotier.ui.ADB_ALWAYS_ON
 import dev.koka.zerotier.core.KokaSettings
 import dev.koka.zerotier.ui.UiState
 import dev.koka.zerotier.ui.components.KokaTopBar
@@ -65,6 +71,17 @@ fun SettingsScreen(
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val copiedText = stringResource(R.string.copied)
+
+    val vpnSettingsLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+    val vpnSettingsIntent = remember(context) {
+        val intent = Intent("android.settings.VPN_SETTINGS")
+        if (context.packageManager.resolveActivity(intent, 0) != null) intent else null
+    }
+
+    var alwaysOnVpn by remember { mutableStateOf(isAlwaysOnVpn(context)) }
+
+    LaunchedEffect(Unit) { alwaysOnVpn = isAlwaysOnVpn(context) }
 
     Box(
         Modifier
@@ -133,6 +150,71 @@ fun SettingsScreen(
                     onClick = { onChange { it.copy(themeMode = "system") } },
                     modifier = Modifier.weight(1f),
                 )
+            }
+
+            SectionHeader(
+                title = stringResource(R.string.settings_reliability),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+
+            Panel {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_always_on),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Koka.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                if (alwaysOnVpn) R.string.settings_always_on_on else R.string.settings_always_on_off,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (alwaysOnVpn) Koka.mint else Koka.muted,
+                        )
+                    }
+                    if (!alwaysOnVpn && vpnSettingsIntent != null) {
+                        TextButton(onClick = { vpnSettingsLauncher.launch(vpnSettingsIntent) }) {
+                            Text(stringResource(R.string.action_open), color = Koka.mint)
+                        }
+                    }
+                }
+
+                if (!alwaysOnVpn && vpnSettingsIntent == null) {
+                    Text(
+                        text = stringResource(R.string.settings_always_on_adb),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Koka.muted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = ADB_ALWAYS_ON,
+                            style = MonoStyle,
+                            color = Koka.mint,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(ADB_ALWAYS_ON))
+                                Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_copy),
+                                contentDescription = stringResource(R.string.action_copy),
+                                tint = Koka.muted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
             }
 
             SectionHeader(

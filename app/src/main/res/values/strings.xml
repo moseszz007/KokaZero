@@ -118,5 +118,10 @@
     <string name="pairing_node_hint">Add it to your controller to authorise this device.</string>
     <string name="add_recent">Recent</string>
     <string name="add_keypad_hint">16 characters: 0-9 and a-f. Arrows to move, OK to type.</string>
+    <string name="settings_reliability">Reliability</string>
+    <string name="settings_always_on">Always-on VPN</string>
+    <string name="settings_always_on_on">enabled in the system</string>
+    <string name="settings_always_on_off">not configured</string>
+    <string name="settings_always_on_adb">This device has no VPN settings screen. Enable it once over ADB:</string>
 </resources>
 

@@ -1,5 +1,6 @@
 package dev.koka.zerotier.ui.tv
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import dev.koka.zerotier.vpn.PairingServer
 import dev.koka.zerotier.ui.components.QrCode
+import dev.koka.zerotier.ui.isAlwaysOnVpn
 import dev.koka.zerotier.core.KokaPrefs
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -757,6 +759,9 @@ fun TvSettingsScreen(
     onAbout: () -> Unit,
 ) {
     var confirmWipe by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    var alwaysOnVpn by remember { mutableStateOf(isAlwaysOnVpn(context)) }
+    LaunchedEffect(Unit) { alwaysOnVpn = isAlwaysOnVpn(context) }
     val wipeConfirmFocus = remember { FocusRequester() }
     val firstRowFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstRowFocus.requestFocus() } }
@@ -837,6 +842,21 @@ fun TvSettingsScreen(
                         mono = true,
                         interactive = false,
                         onClick = {},
+                    )
+                }
+                item {
+                    TvSettingRow(
+                        title = stringResource(R.string.settings_always_on),
+                        value = stringResource(
+                            if (alwaysOnVpn) R.string.settings_always_on_on
+                            else R.string.settings_always_on_off,
+                        ),
+                        onClick = {
+                            val intent = Intent("android.settings.VPN_SETTINGS")
+                            if (packageManagerResolves(context, intent)) {
+                                runCatching { context.startActivity(intent) }
+                            }
+                        },
                     )
                 }
                 item {
@@ -1003,3 +1023,10 @@ fun TvAboutScreen(onBack: () -> Unit) {
 
 private const val MODE_PHONE = 0
 private const val MODE_KEYPAD = 1
+
+private fun packageManagerResolves(
+    context: android.content.Context,
+    intent: android.content.Intent,
+): Boolean = runCatching {
+    context.packageManager.resolveActivity(intent, 0) != null
+}.getOrDefault(false)

@@ -119,4 +119,9 @@
     <string name="pairing_node_hint">Добавьте его в контроллер, чтобы авторизовать приставку.</string>
     <string name="add_recent">Недавние</string>
     <string name="add_keypad_hint">16 символов: сетка 0-9 и a-f. Стрелки — выбор, OK — ввод.</string>
+    <string name="settings_reliability">Надёжность</string>
+    <string name="settings_always_on">Постоянный VPN</string>
+    <string name="settings_always_on_on">включён в системе</string>
+    <string name="settings_always_on_off">не настроен</string>
+    <string name="settings_always_on_adb">На этом устройстве нет экрана VPN. Включите один раз по ADB:</string>
 </resources>
