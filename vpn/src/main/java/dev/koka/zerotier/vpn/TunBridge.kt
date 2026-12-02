@@ -80,16 +80,14 @@ class TunBridge(
         .flatMap { (record, config) ->
             if (!record.allowManaged) return@flatMap emptyList()
 
-            val managed = config.routes.orEmpty()
-                .filter { it.isActive && it.viaZeroTier }
-                .mapNotNull { route ->
-                    val address = route.target?.address as? Inet4Address ?: return@mapNotNull null
-                    val prefix = route.target.prefixLength(24, allowZero = true)
+            val managed = planRoutes(record, config)
+                .filter { it.allowedBy(record) }
+                .map { planned ->
                     RouteEntry(
                         nwid = config.nwid,
                         mac = config.mac,
-                        network = ipv4ToLong(address) and mask(prefix),
-                        prefix = prefix,
+                        network = planned.network,
+                        prefix = planned.prefix,
                     )
                 }
 
@@ -105,13 +103,7 @@ class TunBridge(
                     )
                 }
 
-            val fallback = if (record.allowGlobal || record.allowDefault) {
-                listOf(RouteEntry(config.nwid, config.mac, network = 0L, prefix = 0))
-            } else {
-                emptyList()
-            }
-
-            managed + implicit + fallback
+            managed + implicit
         }
         .distinctBy { it.nwid to (it.network to it.prefix) }
         .sortedByDescending { it.prefix }

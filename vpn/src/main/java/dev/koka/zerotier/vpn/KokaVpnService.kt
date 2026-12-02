@@ -354,24 +354,20 @@ class KokaVpnService : VpnService() {
                     }.onFailure { Log.w(TAG, "addAddress ${ip.hostAddress}/$prefix failed", it) }
                 }
 
-                config.routes.orEmpty().forEach routeLoop@ { route ->
-                    if (!route.isActive) return@routeLoop
-                    if (!route.viaZeroTier) return@routeLoop
-                    val address = route.target?.address ?: return@routeLoop
-                    if (address.maxBits() != 32) return@routeLoop
-                    val prefix = route.target.prefixLength(24, allowZero = true)
-                    val subnet = maskIpv4(address, prefix)
+                // Managed routes are gated separately: private subnets are always
+                // accepted, LAN-behind-a-gateway routes need "allow global", and
+                // 0.0.0.0/0 needs "route all traffic". Installing a default route
+                // for "allow global" used to blackhole the whole device.
+                planRoutes(record, config).forEach routeLoop@ { planned ->
+                    if (!planned.allowedBy(record)) {
+                        Log.d(TAG, "route ${planned.address.hostAddress}/${planned.prefix} skipped (${planned.scope})")
+                        return@routeLoop
+                    }
+                    val subnet = maskIpv4(planned.address, planned.prefix)
                     runCatching {
-                        builder.addRoute(subnet, prefix)
+                        builder.addRoute(subnet, planned.prefix)
                         hasRoute = true
-                    }.onFailure { Log.w(TAG, "addRoute $subnet/$prefix failed", it) }
-                }
-            }
-
-            if (record.allowGlobal || record.allowDefault) {
-                runCatching {
-                    builder.addRoute("0.0.0.0", 0)
-                    hasRoute = true
+                    }.onFailure { Log.w(TAG, "addRoute $subnet/${planned.prefix} failed", it) }
                 }
             }
 
