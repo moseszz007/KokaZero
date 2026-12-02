@@ -128,6 +128,9 @@ class TunBridge(
     /** Called from a ZeroTier native thread for every frame received from a peer. */
     fun onFrame(frame: ZtFrame) {
         if (!running.get()) return
+        if (frame.etherType == ETH_IPV4 && frame.data.size >= 20) {
+            Log.v(TAG, "frame ipv4 ${frame.data.size}B from ${longToIpv4(readInt(frame.data, 12))}")
+        }
         when (frame.etherType) {
             ETH_IPV4 -> writeToTun(frame.data)
             ETH_IPV6 -> Unit // not routed yet
@@ -200,6 +203,7 @@ class TunBridge(
         val net = netsByNwid[route.nwid] ?: return
         val sourceIp = net.ips.firstOrNull() ?: return
         val payload = buildArp(ARP_REQUEST, net.mac, sourceIp, BROADCAST_MAC, target)
+        Log.d(TAG, "ARP who-has ${longToIpv4(target)} tell ${longToIpv4(sourceIp)} (nwid ${route.nwid.toString(16)})")
         engine.injectFrame(route.nwid, net.mac, BROADCAST_MAC, ETH_ARP, 0, payload)
     }
 
@@ -211,6 +215,8 @@ class TunBridge(
         val senderIp = readInt(data, 14)
         val targetIp = readInt(data, 24)
         val net = netsByNwid[frame.nwid] ?: return
+
+        Log.d(TAG, "ARP ${if (operation == ARP_REQUEST) "request" else "reply"} from ${longToIpv4(senderIp)} for ${longToIpv4(targetIp)}")
 
         when (operation) {
             ARP_REPLY -> {

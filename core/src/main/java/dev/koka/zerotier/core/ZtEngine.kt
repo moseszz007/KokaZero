@@ -181,7 +181,15 @@ class ZtEngine(private val store: ZtDataStore) {
     fun join(nwid: Long): ResultCode = synchronized(nativeLock) {
         val n = node ?: return ResultCode.RESULT_FATAL_ERROR_INTERNAL
         val result = n.joinNetwork(nwid)
-        if (result != ResultCode.RESULT_OK) _events.tryEmit("Join $nwid failed: $result")
+        if (result != ResultCode.RESULT_OK) {
+            _events.tryEmit("Join $nwid failed: $result")
+        } else {
+            // Subscribe to the all-ones multicast group (broadcast). Without an
+            // explicit subscription some builds never announce the group, so
+            // other members cannot deliver ARP frames to us.
+            runCatching { n.multicastSubscribe(nwid, BROADCAST_MAC, 0L) }
+                .onFailure { _events.tryEmit("multicastSubscribe failed: ${it.message}") }
+        }
         result
     }
 
@@ -254,7 +262,7 @@ class ZtEngine(private val store: ZtDataStore) {
                 val data = buffer.copyOf(packet.length)
                 val remote = packet.socketAddress as? InetSocketAddress ?: continue
                 val result = synchronized(deadlineLock) {
-                    n.processWirePacket(nowMs(), -1L, remote, data, deadline)
+                    n.processWirePacket(nowMs(), 0L, remote, data, deadline)
                 }
                 if (result.isFatal) {
                     fail("Fatal wire error: $result")
@@ -385,6 +393,7 @@ class ZtEngine(private val store: ZtDataStore) {
         const val NETWORK_POLL_MS = 1_000L
         const val PEER_POLL_MS = 2_000L
         const val THREAD_JOIN_MS = 2_000L
+        const val BROADCAST_MAC = 0xffffffffffffL
 
         private val ENGINE_SEQUENCE = java.util.concurrent.atomic.AtomicLong()
     }

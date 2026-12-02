@@ -224,7 +224,13 @@ class KokaVpnService : VpnService() {
             }
         }
         observers += scope.launch {
+            var lastPeerSet = ""
             zt.peers.collect { peers ->
+                val peerSet = peers.joinToString(",") { formatNodeAddress(it.address) }
+                if (peerSet != lastPeerSet) {
+                    lastPeerSet = peerSet
+                    Log.i(TAG, "peers now: $peerSet")
+                }
                 // Peer timestamps are elapsedRealtime-based, not epoch.
                 val now = android.os.SystemClock.elapsedRealtime()
                 TunnelBus.node.value = TunnelBus.node.value.copy(
@@ -362,6 +368,11 @@ class KokaVpnService : VpnService() {
             val record = pair.first
             val config = pair.second
             if (config.mtu > 0) mtu = minOf(mtu, config.mtu)
+            Log.i(
+                TAG,
+                "net ${formatNwid(config.nwid)} broadcast=${config.broadcastEnabled} " +
+                    "bridge=${config.bridge} dhcp=${config.dhcp} routes=${config.routes?.size ?: 0}",
+            )
 
             if (record.allowManaged) {
                 config.assignedAddresses.orEmpty().forEach addrLoop@ { socket ->
@@ -482,6 +493,9 @@ class KokaVpnService : VpnService() {
                 mac = formatMac(config.mac),
                 isPrivate = config.type.id == 0,
                 netconfRevision = config.netconfRevision,
+                broadcastEnabled = config.broadcastEnabled,
+                bridgeEnabled = config.bridge,
+                dhcpEnabled = config.dhcp,
             )
         }.sortedBy { it.nwid }
         TunnelBus.networks.value = views

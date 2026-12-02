@@ -45,6 +45,10 @@ data class NetworkView(
     val isPrivate: Boolean,
     val netconfRevision: Long,
     val detail: String? = null,
+    /** Controller-side flags, shown on the diagnostics screen. */
+    val broadcastEnabled: Boolean = false,
+    val bridgeEnabled: Boolean = false,
+    val dhcpEnabled: Boolean = false,
 )
 
 data class NodeView(

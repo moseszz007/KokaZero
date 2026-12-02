@@ -118,6 +118,14 @@ fun DiagnosticsScreen(
                         InfoRow(stringResource(R.string.details_routes), row.runtime?.routes?.joinToString(", ").orEmpty().ifBlank { "—" }, mono = true)
                         InfoRow(stringResource(R.string.details_dns), row.runtime?.dns?.joinToString(", ").orEmpty().ifBlank { "—" }, mono = true)
                         InfoRow(stringResource(R.string.details_mtu), row.runtime?.mtu?.takeIf { it > 0 }?.toString() ?: "—")
+                        InfoRow(
+                            "broadcast / bridge / dhcp",
+                            listOf(
+                                row.runtime?.broadcastEnabled == true,
+                                row.runtime?.bridgeEnabled == true,
+                                row.runtime?.dhcpEnabled == true,
+                            ).joinToString(" / ") { if (it) "on" else "off" },
+                        )
                     }
                 }
             }
