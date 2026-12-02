@@ -48,8 +48,14 @@ interface PathChecker {
 }
 
 interface VirtualNetworkFrameListener {
+    /**
+     * Exactly five longs plus the frame, matching
+     * `ZT_jnicache.cpp` → `"(JJJJJ[B)V"`. There is no `now` parameter here even
+     * though the ticker and the wire callbacks take one: adding it changes the
+     * JVM descriptor, `GetMethodID` returns null and `JNI_OnLoad` aborts the
+     * process.
+     */
     fun onVirtualNetworkFrame(
-        now: Long,
         nwid: Long,
         sourceMac: Long,
         destMac: Long,

@@ -325,7 +325,6 @@ class ZtEngine(private val store: ZtDataStore) {
 
     private val frameListener = object : VirtualNetworkFrameListener {
         override fun onVirtualNetworkFrame(
-            now: Long,
             nwid: Long,
             sourceMac: Long,
             destMac: Long,

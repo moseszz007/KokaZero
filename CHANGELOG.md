@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.4 — падение при загрузке ядра (фикс JNI-сигнатуры)
+
+- **Приложение падало с SIGABRT при первом запуске** после того, как ядро начало
+  загружаться: `NoSuchMethodError: no non-static method
+  "Lcom/zerotier/sdk/VirtualNetworkFrameListener;.onVirtualNetworkFrame(JJJJJ[B)V"`.
+- Причина: в Kotlin-порт слушателя кадров я добавил лишний параметр `now`, из-за
+  чего JVM-дескриптор стал `(JJJJJJ[B)V` вместо ожидаемого `(JJJJJ[B)V`.
+  `GetMethodID` возвращал null, и `JNI_OnLoad` ронял процесс — поймать это из Java
+  нельзя.
+- Сигнатура приведена к upstream: `onVirtualNetworkFrame(nwid, srcMac, destMac,
+  etherType, vlanId, frameData)`.
+- Проверено на приставке X88 Pro (armeabi-v7a, Android 14): приложение
+  запускается, ядро загружено, ошибок в logcat нет.
+
 ## 0.1.3 — несколько сетей и переключение между ними
 
 - **Режим «одна сеть за раз»** (включён по умолчанию): в списке сетей появился

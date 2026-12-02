@@ -11,12 +11,12 @@
 
 Готовый APK для телефона **и** Android TV (один файл на всё):
 
-**[KokaZero-0.1.3-universal.apk](https://github.com/moseszz007/KokaZero/releases/download/v0.1.3/KokaZero-0.1.3-universal.apk)** —
+**[KokaZero-0.1.4-universal.apk](https://github.com/moseszz007/KokaZero/releases/download/v0.1.4/KokaZero-0.1.4-universal.apk)** —
 50 МБ, Android 8.0+ (minSdk 26), ABI: `arm64-v8a`, `armeabi-v7a`, `x86_64`.
-Список изменений: [CHANGELOG.md](CHANGELOG.md) · [v0.1.3](https://github.com/moseszz007/KokaZero/releases/tag/v0.1.3).
+Список изменений: [CHANGELOG.md](CHANGELOG.md) · [v0.1.4](https://github.com/moseszz007/KokaZero/releases/tag/v0.1.4).
 
 ```powershell
-adb install -r KokaZero-0.1.3-universal.apk
+adb install -r KokaZero-0.1.4-universal.apk
 ```
 
 Инструкция по установке на ТВ и телефон — `docs/INSTALL.md`.
