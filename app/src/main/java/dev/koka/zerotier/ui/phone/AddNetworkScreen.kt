@@ -2,6 +2,9 @@ package dev.koka.zerotier.ui.phone
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import dev.koka.zerotier.core.formatNwid
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,6 +57,7 @@ import dev.koka.zerotier.ui.theme.MonoStyle
 
 @Composable
 fun AddNetworkScreen(
+    recent: List<Long>,
     onBack: () -> Unit,
     onAdd: (String) -> AddNetworkResult,
 ) {
@@ -95,6 +100,43 @@ fun AddNetworkScreen(
                     color = Koka.muted,
                     textAlign = TextAlign.Center,
                 )
+                if (recent.isNotEmpty()) {
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = stringResource(R.string.add_recent),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Koka.muted,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        recent.take(3).forEach { id ->
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        input = formatNwid(id)
+                                        message = null
+                                        isError = false
+                                    },
+                                shape = RoundedCornerShape(12.dp),
+                                color = Koka.surface,
+                                border = BorderStroke(1.dp, Koka.outline),
+                            ) {
+                                Text(
+                                    text = formatNwid(id).takeLast(8),
+                                    style = MonoStyle,
+                                    color = Koka.mint,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(22.dp))
 
                 OutlinedTextField(

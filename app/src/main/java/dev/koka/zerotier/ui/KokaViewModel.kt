@@ -43,6 +43,8 @@ data class UiState(
     val settings: KokaSettings = KokaSettings(),
     val coreAvailable: Boolean = true,
     val coreError: String? = null,
+    /** Recently used network ids, newest first. */
+    val recent: List<Long> = emptyList(),
 ) {
     val connecting: Boolean get() = phase == TunnelPhase.CONNECTING
     val connected: Boolean get() = phase == TunnelPhase.ON
@@ -58,13 +60,15 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
     private val records = MutableStateFlow(prefs.networks())
     private val settings = MutableStateFlow(prefs.settings())
     private val identity = MutableStateFlow(store.nodeAddress().orEmpty())
+    private val recent = MutableStateFlow(prefs.recentNetworks())
 
     val state: StateFlow<UiState> = combine(
         TunnelBus.state,
         records,
         settings,
         identity,
-    ) { tunnel, saved, config, nodeId ->
+        recent,
+    ) { tunnel, saved, config, nodeId, recentIds ->
         UiState(
             phase = tunnel.phase,
             error = tunnel.error,
@@ -78,6 +82,7 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
             settings = config,
             coreAvailable = tunnel.node.available,
             coreError = tunnel.node.error,
+            recent = recentIds,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -178,8 +183,16 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
         identity.value = store.nodeAddress().orEmpty()
     }
 
+    /** A network was added from outside the UI (phone pairing page). */
+    fun onExternalNetworkAdded() {
+        refresh()
+        refreshIdentity()
+        restartIfRunning()
+    }
+
     private fun refresh() {
         records.value = prefs.networks()
+        recent.value = prefs.recentNetworks()
     }
 
     private fun restartIfRunning() {

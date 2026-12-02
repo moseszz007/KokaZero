@@ -59,9 +59,27 @@ class KokaPrefs(context: Context) {
 
     @Synchronized
     fun addNetwork(nwid: Long): Boolean {
+        recordRecent(nwid)
         if (networks().any { it.nwid == nwid }) return false
         saveNetworks(networks() + NetworkRecord(nwid = nwid))
         return true
+    }
+
+    /** Most recently used network ids first; used by the "recent" shortcuts. */
+    @Synchronized
+    fun recentNetworks(): List<Long> {
+        val raw = prefs.getString(KEY_RECENT, null) ?: return emptyList()
+        return raw.split(',')
+            .mapNotNull { it.trim().toLongOrNull() }
+            .filter { it != 0L }
+            .take(RECENT_LIMIT)
+    }
+
+    @Synchronized
+    fun recordRecent(nwid: Long) {
+        if (nwid == 0L) return
+        val updated = (listOf(nwid) + recentNetworks().filter { it != nwid }).take(RECENT_LIMIT)
+        prefs.edit().putString(KEY_RECENT, updated.joinToString(",")).apply()
     }
 
     @Synchronized
@@ -104,5 +122,7 @@ class KokaPrefs(context: Context) {
         const val KEY_THEME = "theme_mode"
         const val KEY_PLANET = "planet"
         const val KEY_SINGLE = "single_network"
+        const val KEY_RECENT = "recent_networks"
+        const val RECENT_LIMIT = 6
     }
 }

@@ -109,4 +109,14 @@
     <string name="networks_single_hint">Нажмите на кружок, чтобы переключить туннель на эту сеть.</string>
     <string name="settings_single_network">Одна сеть за раз</string>
     <string name="settings_single_network_desc">Переключение заменяет текущую сеть, а не подключает все сразу</string>
+    <string name="add_mode_phone">С телефона</string>
+    <string name="add_mode_remote">Пультом</string>
+    <string name="pairing_starting">Готовим подключение…</string>
+    <string name="pairing_failed">Не удалось поднять сервер. Проверьте, что приставка в локальной сети, или введите ID пультом.</string>
+    <string name="pairing_step_scan">Наведите камеру телефона на код</string>
+    <string name="pairing_step_open">Откроется страница — вставьте ID сети и нажмите «Добавить».</string>
+    <string name="pairing_node_address">Адрес этого узла</string>
+    <string name="pairing_node_hint">Добавьте его в контроллер, чтобы авторизовать приставку.</string>
+    <string name="add_recent">Недавние</string>
+    <string name="add_keypad_hint">16 символов: сетка 0-9 и a-f. Стрелки — выбор, OK — ввод.</string>
 </resources>

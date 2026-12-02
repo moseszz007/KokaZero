@@ -85,6 +85,7 @@ fun PhoneApp(viewModel: KokaViewModel = viewModel()) {
                     )
 
                     Route.ADD -> AddNetworkScreen(
+                        recent = state.recent,
                         onBack = { route = Route.HOME },
                         onAdd = { raw -> viewModel.addNetwork(raw) },
                     )

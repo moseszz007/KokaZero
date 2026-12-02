@@ -108,5 +108,15 @@
     <string name="networks_single_hint">Tap the circle to switch the tunnel to that network.</string>
     <string name="settings_single_network">One network at a time</string>
     <string name="settings_single_network_desc">Switching networks replaces the current one instead of joining all of them</string>
+    <string name="add_mode_phone">From phone</string>
+    <string name="add_mode_remote">With remote</string>
+    <string name="pairing_starting">Starting…</string>
+    <string name="pairing_failed">Could not start the pairing server. Check the LAN connection or type the id with the remote.</string>
+    <string name="pairing_step_scan">Point your phone camera at the code</string>
+    <string name="pairing_step_open">A page opens — paste the network id and tap Add.</string>
+    <string name="pairing_node_address">This node address</string>
+    <string name="pairing_node_hint">Add it to your controller to authorise this device.</string>
+    <string name="add_recent">Recent</string>
+    <string name="add_keypad_hint">16 characters: 0-9 and a-f. Arrows to move, OK to type.</string>
 </resources>
 

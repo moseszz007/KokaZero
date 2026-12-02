@@ -78,8 +78,10 @@ fun TvApp(viewModel: KokaViewModel = viewModel()) {
                     )
 
                     TvRoute.ADD -> TvAddScreen(
+                        state = state,
                         onBack = { route = TvRoute.HOME },
                         onAdd = { raw -> viewModel.addNetwork(raw) },
+                        onPaired = viewModel::onExternalNetworkAdded,
                     )
 
                     TvRoute.SETTINGS -> TvSettingsScreen(

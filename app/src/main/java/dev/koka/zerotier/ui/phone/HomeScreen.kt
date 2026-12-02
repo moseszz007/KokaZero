@@ -333,12 +333,14 @@ private fun NetworkCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = formatNwid(row.record.nwid),
-                    style = MonoStyle,
-                    color = Koka.muted,
-                )
+                if (row.record.label.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = formatNwid(row.record.nwid),
+                        style = MonoStyle,
+                        color = Koka.muted,
+                    )
+                }
                 val ip = row.address
                 if (ip.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))

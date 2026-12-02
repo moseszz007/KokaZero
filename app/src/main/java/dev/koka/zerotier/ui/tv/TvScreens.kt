@@ -2,6 +2,7 @@ package dev.koka.zerotier.ui.tv
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import dev.koka.zerotier.vpn.PairingServer
+import dev.koka.zerotier.ui.components.QrCode
+import dev.koka.zerotier.core.KokaPrefs
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -271,11 +278,13 @@ private fun TvNetworkCard(row: NetworkRow, singleMode: Boolean, onClick: () -> U
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = formatNwid(row.record.nwid),
-                    style = MonoStyle,
-                    color = Koka.muted,
-                )
+                if (row.record.label.isNotBlank()) {
+                    Text(
+                        text = formatNwid(row.record.nwid),
+                        style = MonoStyle,
+                        color = Koka.muted,
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
@@ -318,7 +327,11 @@ fun TvDetailsScreen(
     val backFocus = remember { FocusRequester() }
     val firstActionFocus = remember { FocusRequester() }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    val confirmFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstActionFocus.requestFocus() } }
+    LaunchedEffect(confirmRemove) {
+        if (confirmRemove) runCatching { confirmFocus.requestFocus() }
+    }
 
     Box(
         Modifier
@@ -365,7 +378,8 @@ fun TvDetailsScreen(
                             row.runtime?.routes?.joinToString(", ").orEmpty().ifBlank { "—" },
                         stringResource(R.string.details_dns) to
                             row.runtime?.dns?.joinToString(", ").orEmpty().ifBlank { "—" },
-                        stringResource(R.string.details_mtu) to (row.runtime?.mtu ?: 0).toString(),
+                        stringResource(R.string.details_mtu) to
+                            (row.runtime?.mtu?.takeIf { it > 0 }?.toString() ?: "—"),
                     ),
                 )
                 InfoColumn(
@@ -375,7 +389,8 @@ fun TvDetailsScreen(
                         stringResource(R.string.details_type) to stringResource(
                             if (row.runtime?.isPrivate == false) R.string.details_public else R.string.details_private,
                         ),
-                        stringResource(R.string.details_revision) to (row.runtime?.netconfRevision ?: 0L).toString(),
+                        stringResource(R.string.details_revision) to
+                            (row.runtime?.let { it.netconfRevision.toString() } ?: "—"),
                         stringResource(R.string.details_status) to (row.runtime?.statusText ?: "—"),
                     ),
                 )
@@ -414,6 +429,7 @@ fun TvDetailsScreen(
                             confirmRemove = false
                             onRemove()
                         },
+                        modifier = Modifier.focusRequester(confirmFocus),
                         iconRes = R.drawable.ic_delete,
                     )
                     TvButton(
@@ -455,82 +471,104 @@ private fun InfoColumn(modifier: Modifier, rows: List<Pair<String, String>>) {
 
 @Composable
 fun TvAddScreen(
+    state: UiState,
     onBack: () -> Unit,
     onAdd: (String) -> AddNetworkResult,
+    onPaired: () -> Unit,
 ) {
-    var input by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    val fieldFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
+    val context = LocalContext.current
+    val prefs = remember(context) { KokaPrefs(context.applicationContext) }
+    val server = remember(prefs) { PairingServer(prefs) { onPaired() } }
+
+    var mode by remember { mutableStateOf(MODE_PHONE) }
+    var url by remember { mutableStateOf<String?>(null) }
+    var pairingFailed by remember { mutableStateOf(false) }
+    var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
 
     val formatError = stringResource(R.string.network_add_error_format)
     val existsError = stringResource(R.string.network_add_error_exists)
 
+    // The pairing server lives exactly as long as this screen is open.
+    DisposableEffect(server) {
+        pairingFailed = !server.start(state.nodeAddress)
+        url = server.url
+        if (pairingFailed) mode = MODE_KEYPAD
+        onDispose { server.stop() }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(Koka.background),
-        contentAlignment = Alignment.Center,
+            .background(Koka.background)
+            .padding(horizontal = 56.dp, vertical = 36.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = Koka.surface,
-            border = BorderStroke(1.dp, Koka.outline),
-        ) {
-            Column(
-                modifier = Modifier
-                    .width(720.dp)
-                    .padding(36.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.network_add_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Koka.onSurface,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.network_add_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Koka.muted,
-                )
-                Spacer(Modifier.height(22.dp))
+        Column(Modifier.fillMaxSize()) {
+            Text(
+                text = stringResource(R.string.network_add_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = Koka.onSurface,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.network_add_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Koka.muted,
+            )
 
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = {
-                        input = it.take(32)
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TvButton(
+                    label = stringResource(R.string.add_mode_phone),
+                    onClick = { mode = MODE_PHONE },
+                    primary = mode == MODE_PHONE,
+                )
+                TvButton(
+                    label = stringResource(R.string.add_mode_remote),
+                    onClick = { mode = MODE_KEYPAD },
+                    primary = mode == MODE_KEYPAD,
+                )
+            }
+            Spacer(Modifier.height(22.dp))
+
+            if (mode == MODE_PHONE) {
+                PhonePanel(
+                    url = url,
+                    nodeAddress = state.nodeAddress,
+                    failed = pairingFailed,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                RemotePanel(
+                    state = state,
+                    input = input,
+                    onInput = {
+                        input = it.take(16).lowercase()
                         error = null
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(fieldFocus),
-                    singleLine = true,
-                    textStyle = MonoStyle.copy(fontSize = MonoStyle.fontSize * 1.3f),
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.network_add_placeholder),
-                            style = MonoStyle.copy(fontSize = MonoStyle.fontSize * 1.3f),
-                            color = Koka.outline,
-                        )
+                    onDigit = { digit ->
+                        if (input.length < 16) {
+                            input = (input + digit).lowercase()
+                            error = null
+                        }
                     },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Koka.mint,
-                        unfocusedBorderColor = Koka.outline,
-                        focusedTextColor = Koka.onSurface,
-                        unfocusedTextColor = Koka.onSurface,
-                    ),
+                    onBackspace = { input = input.dropLast(1) },
+                    onPickRecent = {
+                        input = it
+                        error = null
+                    },
+                    modifier = Modifier.weight(1f),
                 )
+            }
 
-                if (error != null) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(text = error!!, color = Koka.danger, style = MaterialTheme.typography.bodyMedium)
-                }
+            if (error != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(text = error!!, color = Koka.danger, style = MaterialTheme.typography.bodyMedium)
+            }
 
-                Spacer(Modifier.height(26.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (mode == MODE_KEYPAD) {
                     TvButton(
                         label = stringResource(R.string.action_add_network),
                         onClick = {
@@ -546,14 +584,165 @@ fun TvAddScreen(
                         },
                         iconRes = R.drawable.ic_add,
                     )
-                    TvButton(
-                        label = stringResource(R.string.action_back),
-                        onClick = onBack,
-                        primary = false,
+                }
+                TvButton(
+                    label = stringResource(R.string.action_back),
+                    onClick = onBack,
+                    primary = false,
+                    iconRes = R.drawable.ic_back,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhonePanel(
+    url: String?,
+    nodeAddress: String,
+    failed: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.Top) {
+        if (url != null) {
+            QrCode(text = url, size = 300.dp)
+        } else {
+            Box(
+                Modifier
+                    .size(300.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Koka.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (failed) {
+                        stringResource(R.string.pairing_failed)
+                    } else {
+                        stringResource(R.string.pairing_starting)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Koka.muted,
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.width(36.dp))
+
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.pairing_step_scan),
+                style = MaterialTheme.typography.titleLarge,
+                color = Koka.onSurface,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.pairing_step_open),
+                style = MaterialTheme.typography.bodyLarge,
+                color = Koka.muted,
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = url ?: "—",
+                style = MonoStyle.copy(fontSize = MonoStyle.fontSize * 1.2f),
+                color = Koka.mint,
+            )
+            Spacer(Modifier.height(26.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (nodeAddress.isNotBlank()) {
+                    QrCode(text = nodeAddress, size = 108.dp, padding = 8.dp)
+                    Spacer(Modifier.width(16.dp))
+                }
+                Column {
+                    Text(
+                        text = stringResource(R.string.pairing_node_address),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Koka.muted,
+                    )
+                    Text(
+                        text = nodeAddress.ifBlank { "—" },
+                        style = MonoStyle,
+                        color = Koka.onSurface,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.pairing_node_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Koka.muted,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RemotePanel(
+    state: UiState,
+    input: String,
+    onInput: (String) -> Unit,
+    onDigit: (Char) -> Unit,
+    onBackspace: () -> Unit,
+    onPickRecent: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier) {
+        Column(Modifier.weight(1f)) {
+            // Deliberately not a TextField: on a TV a focused text field swallows
+            // the D-pad and opens the system keyboard, which is exactly what the
+            // hex keypad exists to avoid.
+            Box(
+                modifier = Modifier
+                    .width(420.dp)
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Koka.surface)
+                    .border(1.dp, Koka.outline, RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = input.ifEmpty { stringResource(R.string.network_add_placeholder) },
+                    style = MonoStyle.copy(fontSize = MonoStyle.fontSize * 1.4f),
+                    color = if (input.isEmpty()) Koka.outline else Koka.onSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+
+            if (state.recent.isNotEmpty()) {
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = stringResource(R.string.add_recent),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Koka.muted,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    state.recent.take(3).forEach { nwid ->
+                        TvButton(
+                            label = formatNwid(nwid).takeLast(8),
+                            onClick = { onPickRecent(formatNwid(nwid)) },
+                            primary = false,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.add_keypad_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Koka.muted,
+            )
+        }
+
+        Spacer(Modifier.width(32.dp))
+
+        HexKeypad(
+            value = input,
+            onDigit = onDigit,
+            onBackspace = onBackspace,
+        )
     }
 }
 
@@ -566,8 +755,12 @@ fun TvSettingsScreen(
     onAbout: () -> Unit,
 ) {
     var confirmWipe by rememberSaveable { mutableStateOf(false) }
+    val wipeConfirmFocus = remember { FocusRequester() }
     val firstRowFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstRowFocus.requestFocus() } }
+    LaunchedEffect(confirmWipe) {
+        if (confirmWipe) runCatching { wipeConfirmFocus.requestFocus() }
+    }
 
     Box(
         Modifier
@@ -604,6 +797,15 @@ fun TvSettingsScreen(
                             if (state.settings.showNotificationDetails) R.string.state_on else R.string.state_off,
                         ),
                         onClick = { onChange { it.copy(showNotificationDetails = !it.showNotificationDetails) } },
+                    )
+                }
+                item {
+                    TvSettingRow(
+                        title = stringResource(R.string.settings_single_network),
+                        value = stringResource(
+                            if (state.settings.singleNetwork) R.string.state_on else R.string.state_off,
+                        ),
+                        onClick = { onChange { it.copy(singleNetwork = !it.singleNetwork) } },
                     )
                 }
                 item {
@@ -672,6 +874,7 @@ fun TvSettingsScreen(
                                             confirmWipe = false
                                             onWipe()
                                         },
+                                        modifier = Modifier.focusRequester(wipeConfirmFocus),
                                         iconRes = R.drawable.ic_delete,
                                     )
                                     TvButton(
@@ -796,4 +999,5 @@ fun TvAboutScreen(onBack: () -> Unit) {
     }
 }
 
-
+private const val MODE_PHONE = 0
+private const val MODE_KEYPAD = 1
