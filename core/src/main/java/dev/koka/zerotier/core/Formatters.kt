@@ -16,20 +16,37 @@ fun formatNodeAddress(value: Long): String =
     String.format(Locale.ROOT, "%010x", value and 0xFFFFFFFFFFL)
 
 /**
- * Accepts `8056c2e21c000001`, `8056C2E2-1C00-0001`, with or without dots, colons
- * and spaces. Returns null for anything that is not a plausible network id:
- * 16 hex digits, and the leading byte must be nonzero (ZeroTier reserves it).
+ * Accepts `8056c2e21c000001`, `8056C2E2-1C00-0001`, a join URL
+ * (`https://joinzt.com/addnetwork?nwid=8056c2e21c000001`) and anything with
+ * stray spaces or non-breaking spaces from a copy-paste.
+ *
+ * Returns null when the input is not a plausible network id: exactly 16 hex
+ * digits, leading byte not reserved (0x00 / 0xff).
+ *
+ * Note the ULong conversion: network ids routinely start with 8..f and do not
+ * fit into a signed Long, which is why a plain toLongOrNull(16) rejected most
+ * real ids.
  */
 fun parseNwid(raw: String): Long? {
-    // Only strip the separators people actually copy from controllers, so a typo
-    // cannot silently turn into a different (valid looking) network id.
-    val cleaned = raw.lowercase(Locale.ROOT).trim().replace("-", "").replace(":", "").replace(".", "").replace(" ", "")
+    val source = raw.substringAfter("nwid=", raw)
+
+    val cleaned = StringBuilder(16)
+    for (ch in source.lowercase(Locale.ROOT)) {
+        when {
+            ch in NWID_CHARS -> cleaned.append(ch)
+            ch.isWhitespace() -> Unit
+            ch == '\u00A0' || ch == '\u200B' || ch == '\uFEFF' -> Unit
+            ch == '-' || ch == ':' || ch == '.' || ch == '_' -> Unit
+            else -> return null // a typo, not a separator
+        }
+    }
+
     if (cleaned.length != 16) return null
-    if (!cleaned.all { it in NWID_CHARS }) return null
-    // ZeroTier reserves 0x00 and 0xff as the leading byte of an address.
+
     val firstByte = cleaned.substring(0, 2).toInt(16)
     if (firstByte == 0x00 || firstByte == 0xff) return null
-    return cleaned.toLongOrNull(16)
+
+    return cleaned.toString().toULongOrNull(16)?.toLong()
 }
 
 fun formatMac(mac: Long): String = (0 until 6)

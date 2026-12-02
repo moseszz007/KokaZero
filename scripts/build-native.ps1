@@ -90,7 +90,7 @@ foreach ($arch in $Abi) {
         "-DANDROID_PLATFORM=$MinSdk",
         "-DCMAKE_BUILD_TYPE=Release",
         "-DZT_SOURCE_DIR=$vendor",
-        "-DANDROID_STL=c++_shared"
+        "-DANDROID_STL=c++_static"
     )
 
     & cmake @cmakeArgs
