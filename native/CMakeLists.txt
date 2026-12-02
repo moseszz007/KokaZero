@@ -44,6 +44,13 @@ target_compile_definitions(ZeroTierOneJNI PRIVATE
     ZT_EXTOSDEP=1
 )
 
+# Protocol tracing (TRACE() macros -> ZT_EVENT_TRACE -> EventListener.onTrace).
+# Enabled for diagnosis builds; it is chatty, so drop this for releases.
+option(KOKA_ZT_TRACE "Build the engine with ZT_TRACE" OFF)
+if(KOKA_ZT_TRACE)
+    target_compile_definitions(ZeroTierOneJNI PRIVATE ZT_TRACE=1)
+endif()
+
 set_target_properties(ZeroTierOneJNI PROPERTIES
     OUTPUT_NAME "ZeroTierOneJNI"
     CXX_STANDARD 17

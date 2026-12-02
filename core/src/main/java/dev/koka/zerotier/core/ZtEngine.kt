@@ -327,7 +327,8 @@ class ZtEngine(private val store: ZtDataStore) {
         }
 
         override fun onTrace(trace: String) {
-            if (Log.isLoggable(TAG, Log.VERBOSE)) Log.v(TAG, trace)
+            // Emitted by the engine when built with ZT_TRACE (diagnostics builds).
+            Log.d(TRACE_TAG, trace)
         }
     }
 
@@ -387,6 +388,7 @@ class ZtEngine(private val store: ZtDataStore) {
 
     private companion object {
         const val TAG = "KokaZtEngine"
+        const val TRACE_TAG = "KokaZtTrace"
         const val SOCKET_TIMEOUT_MS = 500
         const val MIN_TICK_MS = 20L
         const val MAX_TICK_MS = 250L
