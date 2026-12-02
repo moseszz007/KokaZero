@@ -26,6 +26,7 @@ import dev.koka.zerotier.core.ZtEngine
 import dev.koka.zerotier.core.formatMac
 import dev.koka.zerotier.core.formatNwid
 import dev.koka.zerotier.core.ipOrEmpty
+import dev.koka.zerotier.core.maskIpv4
 import dev.koka.zerotier.core.maxBits
 import dev.koka.zerotier.core.prefixLength
 import java.io.File
@@ -66,6 +67,11 @@ class KokaVpnService : VpnService() {
     private val tunLock = Any()
     private var currentSignature: String = ""
     private val observers = mutableListOf<Job>()
+
+    private enum class TunResult { OK, NO_ADDRESSES, FAILED }
+
+    /** Signature that produced "no addresses yet", to avoid retrying every second. */
+    private var noAddressesSignature: String? = null
 
     /** Networks the engine is actually joined to right now. */
     private val joined = mutableSetOf<Long>()
@@ -267,17 +273,35 @@ class KokaVpnService : VpnService() {
             return
         }
 
-        synchronized(tunLock) {
+        // The controller has not handed out addresses yet: keep waiting instead of
+        // rebuilding the interface (or reporting a VPN failure) every second.
+        if (signature == noAddressesSignature) {
+            TunnelBus.phase.value = TunnelPhase.CONNECTING
+            return
+        }
+
+        val result = synchronized(tunLock) {
             currentSignature = signature
             establishTun(zt, active)
         }
 
-        if (tun != null) {
-            TunnelBus.phase.value = TunnelPhase.ON
-            TunnelBus.error.value = null
-        } else {
-            TunnelBus.phase.value = TunnelPhase.ERROR
-            TunnelBus.error.value = getString(R.string.koka_tun_failed)
+        when (result) {
+            TunResult.OK -> {
+                noAddressesSignature = null
+                TunnelBus.phase.value = TunnelPhase.ON
+                TunnelBus.error.value = null
+            }
+
+            TunResult.NO_ADDRESSES -> {
+                noAddressesSignature = signature
+                TunnelBus.phase.value = TunnelPhase.CONNECTING
+                TunnelBus.error.value = getString(R.string.koka_no_addresses)
+            }
+
+            TunResult.FAILED -> {
+                TunnelBus.phase.value = TunnelPhase.ERROR
+                TunnelBus.error.value = getString(R.string.koka_tun_failed)
+            }
         }
     }
 
@@ -299,7 +323,7 @@ class KokaVpnService : VpnService() {
     private fun establishTun(
         zt: ZtEngine,
         active: List<Pair<NetworkRecord, VirtualNetworkConfig>>,
-    ) {
+    ): TunResult {
         val builder = Builder()
             .setSession("KokaZero")
             .setConfigureIntent(configureIntent())
@@ -321,11 +345,13 @@ class KokaVpnService : VpnService() {
                     val ip = socket.address ?: return@addrLoop
                     if (ip.maxBits() != 32) return@addrLoop // IPv6 needs NDP proxying
                     val prefix = socket.prefixLength(24)
+                    val subnet = maskIpv4(ip, prefix)
+                    Log.d(TAG, "address ${ip.hostAddress}/$prefix -> subnet $subnet/$prefix")
                     runCatching {
                         builder.addAddress(ip, prefix)
-                        builder.addRoute(ip, prefix)
+                        builder.addRoute(subnet, prefix)
                         hasRoute = true
-                    }
+                    }.onFailure { Log.w(TAG, "addAddress ${ip.hostAddress}/$prefix failed", it) }
                 }
 
                 config.routes.orEmpty().forEach routeLoop@ { route ->
@@ -333,11 +359,12 @@ class KokaVpnService : VpnService() {
                     if (!route.viaZeroTier) return@routeLoop
                     val address = route.target?.address ?: return@routeLoop
                     if (address.maxBits() != 32) return@routeLoop
-                    val prefix = route.target.prefixLength(24)
+                    val prefix = route.target.prefixLength(24, allowZero = true)
+                    val subnet = maskIpv4(address, prefix)
                     runCatching {
-                        builder.addRoute(address, prefix)
+                        builder.addRoute(subnet, prefix)
                         hasRoute = true
-                    }
+                    }.onFailure { Log.w(TAG, "addRoute $subnet/$prefix failed", it) }
                 }
             }
 
@@ -365,8 +392,8 @@ class KokaVpnService : VpnService() {
         }
 
         if (!hasRoute) {
-            Log.w(TAG, "no routes for the active networks, keeping the current tunnel")
-            return
+            Log.i(TAG, "network config has no IPv4 addresses yet, waiting")
+            return TunResult.NO_ADDRESSES
         }
 
         if (mtu == Int.MAX_VALUE) mtu = DEFAULT_MTU
@@ -384,8 +411,8 @@ class KokaVpnService : VpnService() {
         }
 
         if (established == null) {
-            Log.e(TAG, "VPN permission was not granted")
-            return
+            Log.e(TAG, "establish() returned null (consent revoked or another VPN is active)")
+            return TunResult.FAILED
         }
 
         // Swap only after the new interface exists.
@@ -402,6 +429,8 @@ class KokaVpnService : VpnService() {
         bridge = created
         zt.onFrame = { frame -> created.onFrame(frame) }
         if (!hasDns) Log.i(TAG, "no managed DNS servers for the active networks")
+        TunnelBus.error.value = null
+        return TunResult.OK
     }
 
     private fun publishNetworks(configs: Map<Long, VirtualNetworkConfig>) {
@@ -417,7 +446,7 @@ class KokaVpnService : VpnService() {
                 ok = config.isReady,
                 ips = config.assignedAddresses.orEmpty().mapNotNull { it.ipOrEmpty().ifBlank { null } },
                 routes = config.routes.orEmpty().mapNotNull {
-                    it.target?.let { target -> "${target.ipOrEmpty()}/${target.prefixLength()}" }
+                    it.target?.let { target -> "${target.ipOrEmpty()}/${target.prefixLength(allowZero = true)}" }
                 },
                 dns = config.dns?.servers.orEmpty().mapNotNull { it.ipOrEmpty().ifBlank { null } },
                 mtu = config.mtu,

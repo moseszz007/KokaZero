@@ -64,13 +64,18 @@ fun InetAddress.maxBits(): Int = when (this) {
 /**
  * ZeroTier carries the prefix length in the port field of route and address
  * sockets. Falls back to /24 (v4) and /64 (v6) when the value looks bogus.
+ *
+ * [allowZero] must stay false for *assigned addresses*: `Builder.addAddress`
+ * rejects a /0 prefix, and a zero port there just means "not set". Only routes
+ * may legitimately be 0.0.0.0/0.
  */
-fun InetSocketAddress?.prefixLength(default: Int = -1): Int {
+fun InetSocketAddress?.prefixLength(default: Int = -1, allowZero: Boolean = false): Int {
     val addr = this ?: return if (default > 0) default else 24
     val max = addr.address.maxBits()
     if (max == 0) return if (default > 0) default else 24
     val bits = addr.port
-    if (bits in 0..max) return bits
+    val lowest = if (allowZero) 0 else 1
+    if (bits in lowest..max) return bits
     return if (default > 0) default else if (max == 32) 24 else 64
 }
 
@@ -88,6 +93,17 @@ fun ipv4ToLong(address: InetAddress): Long {
         ((b[1].toLong() and 0xff) shl 16) or
         ((b[2].toLong() and 0xff) shl 8) or
         (b[3].toLong() and 0xff)
+}
+
+/**
+ * `Builder.addRoute` rejects targets with non-zero host bits ("non-zero prefix
+ * bytes"), while assigned addresses are host addresses (10.0.0.5/24). Mask the
+ * address before installing a route for its subnet.
+ */
+fun maskIpv4(address: InetAddress, prefix: Int): String {
+    val value = ipv4ToLong(address)
+    val mask = if (prefix <= 0) 0L else (0xffffffffL shl (32 - prefix)) and 0xffffffffL
+    return longToIpv4(value and mask)
 }
 
 fun longToIpv4(value: Long): String = listOf(24, 16, 8, 0)

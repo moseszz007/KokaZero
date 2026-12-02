@@ -111,6 +111,8 @@ fun TvHomeScreen(
                 },
                 style = MaterialTheme.typography.displaySmall,
                 color = Koka.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
 
             Spacer(Modifier.height(10.dp))

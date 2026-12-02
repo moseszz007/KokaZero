@@ -19,4 +19,5 @@
     <string name="channel_tunnel_description">Постоянный статус VPN-туннеля KokaZero</string>
     <string name="action_disconnect">Отключить</string>
     <string name="koka_connected_to">Подключено: %1$s</string>
+    <string name="koka_no_addresses">Сеть подключена, ждём адрес от контроллера</string>
 </resources>

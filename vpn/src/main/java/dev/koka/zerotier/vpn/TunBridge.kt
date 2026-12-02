@@ -84,7 +84,7 @@ class TunBridge(
                 .filter { it.isActive && it.viaZeroTier }
                 .mapNotNull { route ->
                     val address = route.target?.address as? Inet4Address ?: return@mapNotNull null
-                    val prefix = route.target.prefixLength(24)
+                    val prefix = route.target.prefixLength(24, allowZero = true)
                     RouteEntry(
                         nwid = config.nwid,
                         mac = config.mac,
