@@ -25,6 +25,7 @@ import dev.koka.zerotier.core.formatNodeAddress
 import dev.koka.zerotier.core.NodeView
 import dev.koka.zerotier.core.TunnelPhase
 import dev.koka.zerotier.core.ZtDataStore
+import dev.koka.zerotier.core.ZtLog
 import dev.koka.zerotier.core.ZtEngine
 import dev.koka.zerotier.core.formatMac
 import dev.koka.zerotier.core.formatNwid
@@ -144,6 +145,13 @@ class KokaVpnService : VpnService() {
         if (!Node.isAvailable) {
             publishError(Node.loadError ?: getString(R.string.koka_core_missing))
             return
+        }
+
+        // External files dir is readable over adb without root, which matters on
+        // ROMs that hide third-party logcat output.
+        getExternalFilesDir("logs")?.let { dir ->
+            ZtLog.start(File(dir, "zt.log"))
+            ZtLog.write("boot", "service starting, version ${packageManager.getPackageInfo(packageName, 0).versionName}")
         }
 
         val store = ZtDataStore(File(filesDir, "zerotier"))
@@ -615,6 +623,9 @@ class KokaVpnService : VpnService() {
             // main thread (notification action / onRevoke / onDestroy).
             daemonScope.launch { runCatching { zt.stop() } }
         }
+
+        ZtLog.write("boot", "service stopped")
+        ZtLog.stop()
 
         val hadError = TunnelBus.phase.value == TunnelPhase.ERROR
         val lastError = TunnelBus.error.value

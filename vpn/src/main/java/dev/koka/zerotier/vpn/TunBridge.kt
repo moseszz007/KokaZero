@@ -5,6 +5,7 @@ import android.util.Log
 import com.zerotier.sdk.VirtualNetworkConfig
 import dev.koka.zerotier.core.NetworkRecord
 import dev.koka.zerotier.core.ZtEngine
+import dev.koka.zerotier.core.ZtLog
 import dev.koka.zerotier.core.ZtFrame
 import dev.koka.zerotier.core.ipv4ToLong
 import dev.koka.zerotier.core.longToIpv4
@@ -204,6 +205,7 @@ class TunBridge(
         val sourceIp = net.ips.firstOrNull() ?: return
         val payload = buildArp(ARP_REQUEST, net.mac, sourceIp, BROADCAST_MAC, target)
         Log.d(TAG, "ARP who-has ${longToIpv4(target)} tell ${longToIpv4(sourceIp)} (nwid ${route.nwid.toString(16)})")
+        ZtLog.write("arp", "who-has ${longToIpv4(target)} tell ${longToIpv4(sourceIp)}")
         engine.injectFrame(route.nwid, net.mac, BROADCAST_MAC, ETH_ARP, 0, payload)
     }
 
@@ -217,6 +219,7 @@ class TunBridge(
         val net = netsByNwid[frame.nwid] ?: return
 
         Log.d(TAG, "ARP ${if (operation == ARP_REQUEST) "request" else "reply"} from ${longToIpv4(senderIp)} for ${longToIpv4(targetIp)}")
+        ZtLog.write("arp", "${if (operation == ARP_REQUEST) "request" else "reply"} from ${longToIpv4(senderIp)} for ${longToIpv4(targetIp)}")
 
         when (operation) {
             ARP_REPLY -> {

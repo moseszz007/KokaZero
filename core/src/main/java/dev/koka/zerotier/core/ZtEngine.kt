@@ -15,8 +15,11 @@ import com.zerotier.sdk.VirtualNetworkConfig
 import com.zerotier.sdk.VirtualNetworkConfigListener
 import com.zerotier.sdk.VirtualNetworkConfigOperation
 import com.zerotier.sdk.VirtualNetworkFrameListener
+import com.zerotier.sdk.VirtualNetworkStatus
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -176,6 +179,8 @@ class ZtEngine(private val store: ZtDataStore) {
         _peers.value = emptyList()
         _online.value = false
         _traffic.value = TrafficStats()
+        subscribedGroups.clear()
+        lastGroupSignature = ""
     }
 
     fun join(nwid: Long): ResultCode = synchronized(nativeLock) {
@@ -283,6 +288,98 @@ class ZtEngine(private val store: ZtDataStore) {
     private var lastNetworkPoll = 0L
     private var lastPeerPoll = 0L
 
+    /**
+     * Multicast groups we have subscribed to, per network.
+     *
+     * ZeroTier turns IPv4 ARP broadcasts into multicasts and puts the queried
+     * address into the group's ADI field (see
+     * `MulticastGroup::deriveMulticastGroupForAddressResolution`). A node only
+     * receives such a frame if it subscribed to the group for its own address,
+     * which on desktop builds is done by the Ethernet tap implementation. We
+     * have no tap, so nothing would subscribe and other members could never
+     * reach us by IP: the node looks online, has an address, but ARP for it
+     * goes unanswered.
+     */
+    private val subscribedGroups = HashMap<Long, MutableSet<Pair<Long, Long>>>()
+    private var lastGroupSignature = ""
+
+    private fun syncMulticastSubscriptions(n: Node, networks: List<VirtualNetworkConfig>) {
+        val wanted = LinkedHashMap<Long, MutableSet<Pair<Long, Long>>>()
+        for (config in networks) {
+            if (config.status != VirtualNetworkStatus.NETWORK_STATUS_OK) continue
+            val groups = LinkedHashSet<Pair<Long, Long>>()
+            groups += BROADCAST_MAC to 0L
+            val addresses = config.assignedAddresses ?: emptyArray()
+            for (address in addresses) {
+                groups += addressResolutionGroup(address) ?: continue
+            }
+            wanted[config.nwid] = groups
+        }
+
+        for ((nwid, have) in subscribedGroups.entries.toList()) {
+            val want = wanted[nwid] ?: emptySet()
+            for (group in have.toList()) {
+                if (group in want) continue
+                runCatching {
+                    synchronized(nativeLock) {
+                        synchronized(deadlineLock) { n.multicastUnsubscribe(nwid, group.first, group.second) }
+                    }
+                }
+                have.remove(group)
+            }
+            if (have.isEmpty()) subscribedGroups.remove(nwid)
+        }
+
+        for ((nwid, want) in wanted) {
+            val have = subscribedGroups.getOrPut(nwid) { LinkedHashSet() }
+            for (group in want) {
+                if (group in have) continue
+                runCatching {
+                    synchronized(nativeLock) {
+                        synchronized(deadlineLock) { n.multicastSubscribe(nwid, group.first, group.second) }
+                    }
+                }
+                have += group
+            }
+        }
+        val signature = wanted.entries.joinToString(" ") { (nwid, groups) ->
+            nwid.toString(16) + "=" + groups.joinToString(",") {
+                "%012x@%08x".format(it.first and 0xffffffffffffL, it.second)
+            }
+        }
+        if (signature != lastGroupSignature) {
+            lastGroupSignature = signature
+            ZtLog.write("mc", "subscribed groups: $signature")
+        }
+    }
+
+    /** `MulticastGroup::deriveMulticastGroupForAddressResolution` from the core. */
+    private fun addressResolutionGroup(address: InetSocketAddress): Pair<Long, Long>? {
+        val inet = address.address ?: return null
+        val raw = inet.address ?: return null
+        return when (inet) {
+            is Inet4Address -> if (raw.size == 4) {
+                BROADCAST_MAC to (((raw[0].toLong() and 0xff) shl 24) or
+                    ((raw[1].toLong() and 0xff) shl 16) or
+                    ((raw[2].toLong() and 0xff) shl 8) or
+                    (raw[3].toLong() and 0xff))
+            } else {
+                null
+            }
+
+            is Inet6Address -> if (raw.size == 16) {
+                (0x3333ff000000L or
+                    ((raw[13].toLong() and 0xff) shl 16) or
+                    ((raw[14].toLong() and 0xff) shl 8) or
+                    (raw[15].toLong() and 0xff)) to 0L
+            } else {
+                null
+            }
+
+            else -> null
+        }
+    }
+
     private fun refreshStatus(n: Node) {
         val now = nowMs()
         if (now - lastNetworkPoll >= NETWORK_POLL_MS) {
@@ -290,6 +387,7 @@ class ZtEngine(private val store: ZtDataStore) {
             val list = runCatching { n.networkList() }.getOrDefault(emptyList())
             _networks.value = list.associateBy { it.nwid }
             _online.value = runCatching { n.nodeStatus()?.online == true }.getOrDefault(false)
+            runCatching { syncMulticastSubscriptions(n, list) }
         }
         if (now - lastPeerPoll >= PEER_POLL_MS) {
             lastPeerPoll = now
@@ -323,12 +421,14 @@ class ZtEngine(private val store: ZtDataStore) {
                     _events.tryEmit("Identity collision: delete app data and re-join")
                 else -> Unit
             }
+            ZtLog.write("event", event.name)
             _events.tryEmit("event: $event")
         }
 
         override fun onTrace(trace: String) {
             // Emitted by the engine when built with ZT_TRACE (diagnostics builds).
             Log.d(TRACE_TAG, trace)
+            ZtLog.write("trace", trace)
         }
     }
 
