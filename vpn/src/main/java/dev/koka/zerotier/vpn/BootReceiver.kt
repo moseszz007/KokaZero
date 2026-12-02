@@ -7,6 +7,7 @@ import android.net.VpnService
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import dev.koka.zerotier.core.KokaPrefs
@@ -19,9 +20,25 @@ import dev.koka.zerotier.core.KokaPrefs
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
-            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
-        ) {
+        val action = intent.action
+        val isBoot = action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_REBOOT ||
+            action == QUICKBOOT ||
+            action == QUICKBOOT_HTC
+
+        if (!isBoot && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+
+        // A boot broadcast that arrives minutes after the device started is not
+        // a boot: it is a broadcast released from a queue (or a vendor
+        // "quickboot" fired late). Starting the tunnel then is surprising.
+        if (isBoot && SystemClock.elapsedRealtime() > BOOT_WINDOW_MS) {
+            Log.i(TAG, "late boot broadcast (${SystemClock.elapsedRealtime()} ms), skipping")
+            return
+        }
+
+        // Already connected (quickboot while the app is alive): nothing to do.
+        if (TunnelBus.serviceRunning.value) {
+            Log.i(TAG, "tunnel already running")
             return
         }
 
@@ -86,6 +103,9 @@ class BootReceiver : BroadcastReceiver() {
     private companion object {
         const val TAG = "KokaBoot"
         const val CHANNEL_ID = "boot"
+        const val QUICKBOOT = "android.intent.action.QUICKBOOT_POWERON"
+        const val QUICKBOOT_HTC = "com.htc.intent.action.QUICKBOOT_POWERON"
+        const val BOOT_WINDOW_MS = 5 * 60 * 1000L
         const val NOTIFICATION_ID = 1002
     }
 }

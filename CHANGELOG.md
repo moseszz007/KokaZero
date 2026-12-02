@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.9 — приёмы автозапуска из ByeByeDPI
+
+Разобрал [romanvht/ByeByeDPI](https://github.com/romanvht/ByeByeDPI) и забрал три
+вещи, которых у нас не было:
+
+- **`android.net.VpnService.SUPPORTS_ALWAYS_ON = true`** в манифесте сервиса. Без
+  этого флага система не предлагает приложение в списке «Постоянный VPN», а на
+  части прошивок вообще игнорирует `always_on_vpn_app`. Это и есть главный
+  недостающий кусок.
+- **`PROPERTY_SYSTEM_EXEMPTED_FGS_SUBTYPE = vpn`** — явное объявление подтипа для
+  `foregroundServiceType="systemExempted"` (требование Android 14+ и правил Play).
+- **`QUICKBOOT_POWERON` / `REBOOT`** в приёмнике автозапуска — вендорский
+  «быстрый запуск», который многие ТВ-приставки шлют вместо (или вместе с)
+  `BOOT_COMPLETED`. Плюс защита от «позднего» броадкаста: если он пришёл позже
+  5 минут после старта системы, туннель не поднимаем.
+- Плитка в шторке помечена `TOGGLEABLE_TILE`: на Android 13+ она рисуется как
+  переключатель, а не как кнопка.
+
+Что у ByeByeDPI **не** используется и почему: включать always-on программно они
+не пытаются — `WRITE_SECURE_SETTINGS` всё равно выдаётся только через ADB/root.
+Флаг `SUPPORTS_ALWAYS_ON` лишь делает приложение законным кандидатом для этого
+системного механизма.
+
 ## 0.1.8 — постоянный VPN там, где нет настроек VPN
 
 - На приставке проверено: `settings put secure always_on_vpn_app dev.koka.zerotier`
