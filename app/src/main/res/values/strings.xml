@@ -53,6 +53,7 @@
     <string name="details_allow_dns">Use managed DNS</string>
     <string name="details_allow_global">Routes to other subnets (via a gateway)</string>
     <string name="details_allow_default">Route all traffic through this network (default gateway)</string>
+    <string name="details_default_route">Default route</string>
     <string name="details_rename">Rename</string>
     <string name="details_name_hint">Network name</string>
 

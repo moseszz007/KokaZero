@@ -127,6 +127,9 @@ fun TvButton(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = if (primary) Color(0xFF00261A) else Koka.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

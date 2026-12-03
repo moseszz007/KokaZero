@@ -53,6 +53,7 @@
     <string name="details_allow_dns">Использовать DNS сети</string>
     <string name="details_allow_global">Маршруты в другие подсети (через шлюз)</string>
     <string name="details_allow_default">Весь трафик через эту сеть (шлюз по умолчанию)</string>
+    <string name="details_default_route">Шлюз по умолчанию</string>
     <string name="details_rename">Переименовать</string>
     <string name="details_name_hint">Название сети</string>
 

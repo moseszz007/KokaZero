@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,8 +53,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.koka.zerotier.BuildConfig
 import dev.koka.zerotier.R
 import dev.koka.zerotier.core.KokaSettings
 import dev.koka.zerotier.core.TunnelPhase
@@ -414,7 +417,7 @@ fun TvDetailsScreen(
                     primary = false,
                 )
                 TvButton(
-                    label = stringResource(R.string.details_allow_default),
+                    label = stringResource(R.string.details_default_route),
                     onClick = { onToggleDefault(!row.record.allowDefault) },
                     primary = false,
                     iconRes = if (!row.record.allowDefault) R.drawable.ic_shield else R.drawable.ic_check,
@@ -765,9 +768,16 @@ fun TvSettingsScreen(
     LaunchedEffect(Unit) { alwaysOnVpn = isAlwaysOnVpn(context) }
     val wipeConfirmFocus = remember { FocusRequester() }
     val firstRowFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
     LaunchedEffect(Unit) { runCatching { firstRowFocus.requestFocus() } }
     LaunchedEffect(confirmWipe) {
-        if (confirmWipe) runCatching { wipeConfirmFocus.requestFocus() }
+        if (confirmWipe) {
+            // The confirmation card grows past the last visible row, so bring it
+            // into view before moving focus there - otherwise the buttons sit
+            // off screen and look missing.
+            runCatching { listState.animateScrollToItem(8) }
+            runCatching { wipeConfirmFocus.requestFocus() }
+        }
     }
 
     Box(
@@ -785,6 +795,7 @@ fun TvSettingsScreen(
             Spacer(Modifier.height(20.dp))
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -870,7 +881,7 @@ fun TvSettingsScreen(
                 item {
                     TvSettingRow(
                         title = stringResource(R.string.about_title),
-                        value = stringResource(R.string.settings_version),
+                        value = stringResource(R.string.settings_version) + " " + BuildConfig.VERSION_NAME,
                         onClick = onAbout,
                     )
                 }
@@ -948,10 +959,15 @@ private fun TvSettingRow(
                 color = if (danger) Koka.danger else Koka.onSurface,
                 modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(24.dp))
             Text(
                 text = value,
-                style = if (mono) MonoStyle else MaterialTheme.typography.bodyLarge,
+                style = if (mono) MonoStyle else MaterialTheme.typography.bodyMedium,
                 color = if (danger) Koka.danger else Koka.muted,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
     }
