@@ -43,9 +43,11 @@ adb install -r KokaZero-1.1.0-universal.apk
 
 Android TV (один и тот же APK, отдельный `TvMainActivity` с `LEANBACK_LAUNCHER`):
 
-| Главный экран | Сеть | Настройки |
-|---|---|---|
-| ![Главный экран](docs/screenshots/tv-home.png) | ![Сеть](docs/screenshots/tv-network.png) | ![Настройки](docs/screenshots/tv-settings.png) |
+| Главный экран | Сеть |
+|---|---|
+| ![Главный экран](docs/screenshots/tv-home.png) | ![Сеть](docs/screenshots/tv-network.png) |
+| **Устройства в сети** | **Настройки** |
+| ![Устройства в сети](docs/screenshots/tv-members.png) | ![Настройки](docs/screenshots/tv-settings.png) |
 
 Структура экранов описана в `docs/UI.md`.
 
