@@ -57,6 +57,20 @@
     <string name="details_rename">Переименовать</string>
     <string name="details_name_hint">Название сети</string>
 
+    <string name="members_title">Устройства в сети</string>
+    <string name="members_title_count">Устройства (%1$d)</string>
+    <string name="members_subtitle">Кто есть в сети и какой у кого адрес</string>
+    <string name="members_empty">Пока никого не видно</string>
+    <string name="members_empty_hint">Устройства появятся, когда начнут передавать данные. «Обновить» рассылает запросы всем в подсети.</string>
+    <string name="members_refresh">Обновить</string>
+    <string name="members_self">Это устройство</string>
+    <string name="members_peer">узел %1$s</string>
+    <string name="members_latency">%1$d мс</string>
+    <string name="members_seen_now">виден только что</string>
+    <string name="members_seen_minutes">виден %1$d мин назад</string>
+    <string name="members_seen_hours">виден %1$d ч назад</string>
+    <string name="members_offline">нет прямого канала</string>
+
     <string name="settings_title">Настройки</string>
     <string name="settings_general">Общие</string>
     <string name="settings_start_boot">Запускать при загрузке</string>

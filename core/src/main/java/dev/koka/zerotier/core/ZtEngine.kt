@@ -40,6 +40,15 @@ class ZtFrame(
     val data: ByteArray,
 )
 
+/** One discovered network member: node address plus the IP it uses on that network. */
+class NetworkMember(
+    val nwid: Long,
+    val node: Long,
+    val ip: String,
+    var lastSeen: Long,
+    val isSelf: Boolean = false,
+)
+
 /**
  * Owns one ZeroTier node: the UDP transport, the background task clock and the
  * frame bridge. All native callbacks arrive on threads owned by the node and
@@ -67,6 +76,22 @@ class ZtEngine(private val store: ZtDataStore) {
 
     private val _peers = MutableStateFlow<List<Peer>>(emptyList())
     val peers: StateFlow<List<Peer>> = _peers.asStateFlow()
+
+    /**
+     * Members discovered from traffic, keyed by network and ZeroTier address.
+     *
+     * The core never tells us another member's assigned address: it is only in
+     * that member's own network config. Every frame we receive does carry the
+     * sender's MAC (which encodes the node address for this network) plus an
+     * IPv4 header or ARP body with the sender's IP, so the mapping can be
+     * learned passively. An active scan (see TunBridge.scan) just makes the
+     * members talk.
+     */
+    private val memberMap = HashMap<Pair<Long, Long>, NetworkMember>()
+    private var lastMemberPublish = 0L
+
+    private val _members = MutableStateFlow<List<NetworkMember>>(emptyList())
+    val members: StateFlow<List<NetworkMember>> = _members.asStateFlow()
 
     private val _online = MutableStateFlow(false)
     val online: StateFlow<Boolean> = _online.asStateFlow()
@@ -177,6 +202,8 @@ class ZtEngine(private val store: ZtDataStore) {
 
         _networks.value = emptyMap()
         _peers.value = emptyList()
+        synchronized(memberMap) { memberMap.clear() }
+        _members.value = emptyList()
         _online.value = false
         _traffic.value = TrafficStats()
         subscribedGroups.clear()
@@ -393,6 +420,7 @@ class ZtEngine(private val store: ZtDataStore) {
             lastPeerPoll = now
             _peers.value = runCatching { n.peerList() }.getOrDefault(emptyList())
         }
+        publishMembers(now)
     }
 
     private val packetSender = object : PacketSender {
@@ -432,8 +460,97 @@ class ZtEngine(private val store: ZtDataStore) {
         }
     }
 
-    private val frameListener = object : VirtualNetworkFrameListener {
-        override fun onVirtualNetworkFrame(
+    /**
+     * Learns "which IP belongs to which node" from received frames.
+     *
+     * A ZeroTier MAC is the node address XORed with bytes of the network id
+     * (see `MAC::fromAddress` in the core), so it can be decoded back even
+     * though the JNI frame callback only exposes the MAC. The sender's IP comes
+     * from the IPv4 header or from the ARP body.
+     */
+    private fun noteMember(nwid: Long, sourceMac: Long, etherType: Int, data: ByteArray) {
+        val ownMac = _networks.value[nwid]?.mac
+        if (ownMac != null && sourceMac == ownMac) return
+        val node = addressFromMac(nwid, sourceMac)
+        if (node <= 0L) return
+        val ip = when (etherType) {
+            0x0800 -> if (data.size >= 20) ipv4ToString(data, 12) else null
+            0x0806 -> if (data.size >= 28) ipv4ToString(data, 14) else null
+            else -> null
+        } ?: return
+        val now = nowMs()
+        synchronized(memberMap) {
+            val key = nwid to node
+            val known = memberMap[key]
+            if (known == null || known.ip != ip) {
+                memberMap[key] = NetworkMember(nwid, node, ip, now)
+                ZtLog.write("member", "${nwid.toString(16)} $ip node=${"%010x".format(node)}")
+            } else {
+                known.lastSeen = now
+            }
+        }
+    }
+
+    /** Inverse of `MAC::fromAddress`: recovers the 40-bit node address. */
+    private fun addressFromMac(nwid: Long, mac: Long): Long {
+        var a = mac and 0xffffffffffL
+        a = a xor (((nwid shr 8) and 0xff) shl 32)
+        a = a xor (((nwid shr 16) and 0xff) shl 24)
+        a = a xor (((nwid shr 24) and 0xff) shl 16)
+        a = a xor (((nwid shr 32) and 0xff) shl 8)
+        a = a xor ((nwid shr 40) and 0xff)
+        return a and 0xffffffffffL
+    }
+
+    private fun ipv4ToString(data: ByteArray, offset: Int): String? {
+        if (offset + 4 > data.size) return null
+        val a = data[offset].toInt() and 0xff
+        val b = data[offset + 1].toInt() and 0xff
+        val c = data[offset + 2].toInt() and 0xff
+        val d = data[offset + 3].toInt() and 0xff
+        if (a == 0 && b == 0 && c == 0 && d == 0) return null
+        return "$a.$b.$c.$d"
+    }
+
+    private fun publishMembers(now: Long) {
+        if (now - lastMemberPublish < MEMBER_PUBLISH_MS) return
+        lastMemberPublish = now
+
+        val entries = ArrayList<NetworkMember>()
+        synchronized(memberMap) {
+            memberMap.entries.removeAll { now - it.value.lastSeen > MEMBER_TTL_MS }
+            for (m in memberMap.values) {
+                entries += NetworkMember(m.nwid, m.node, m.ip, m.lastSeen, false)
+            }
+        }
+
+        // Our own addresses are known from the network config, so keep ourselves
+        // in the list as well: that is what makes "who is who" readable.
+        val own = ownNodeAddress()
+        if (own > 0L) {
+            for (config in _networks.value.values) {
+                for (socket in config.assignedAddresses.orEmpty()) {
+                    val addr = socket.address as? Inet4Address ?: continue
+                    val ip = addr.hostAddress ?: continue
+                    entries += NetworkMember(config.nwid, own, ip, now, true)
+                }
+            }
+        }
+
+        _members.value = entries.sortedWith(compareBy({ it.nwid }, { ipToLong(it.ip) }))
+    }
+
+    private fun ownNodeAddress(): Long = _address.value.toLongOrNull(16) ?: 0L
+
+    private fun ipToLong(ip: String): Long {
+        var value = 0L
+        for (part in ip.split('.')) {
+            value = (value shl 8) or ((part.toIntOrNull() ?: 0).toLong() and 0xff)
+        }
+        return value
+    }
+
+    private val frameListener = object : VirtualNetworkFrameListener {        override fun onVirtualNetworkFrame(
             nwid: Long,
             sourceMac: Long,
             destMac: Long,
@@ -444,6 +561,7 @@ class ZtEngine(private val store: ZtDataStore) {
             // Never let an exception escape into native code: the engine treats
             // it as a fatal callback failure.
             runCatching {
+                noteMember(nwid, sourceMac, etherType.toInt() and 0xffff, frameData)
                 onFrame?.invoke(
                     ZtFrame(
                         nwid = nwid,
@@ -494,6 +612,8 @@ class ZtEngine(private val store: ZtDataStore) {
         const val MAX_TICK_MS = 250L
         const val NETWORK_POLL_MS = 1_000L
         const val PEER_POLL_MS = 2_000L
+        const val MEMBER_PUBLISH_MS = 2_000L
+        const val MEMBER_TTL_MS = 30 * 60_000L
         const val THREAD_JOIN_MS = 2_000L
         const val BROADCAST_MAC = 0xffffffffffffL
 

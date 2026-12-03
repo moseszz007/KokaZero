@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.koka.zerotier.core.KokaPrefs
 import dev.koka.zerotier.core.KokaSettings
+import dev.koka.zerotier.core.MemberView
 import dev.koka.zerotier.core.NetworkRecord
 import dev.koka.zerotier.core.NetworkView
 import dev.koka.zerotier.core.PeerView
@@ -48,6 +49,8 @@ data class UiState(
     val recent: List<Long> = emptyList(),
     /** Peers with their physical paths, for diagnostics. */
     val peerList: List<PeerView> = emptyList(),
+    /** Members of the joined networks with their assigned addresses. */
+    val members: List<MemberView> = emptyList(),
 ) {
     val connecting: Boolean get() = phase == TunnelPhase.CONNECTING
     val connected: Boolean get() = phase == TunnelPhase.ON
@@ -87,6 +90,7 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
             coreError = tunnel.node.error,
             recent = recentIds,
             peerList = tunnel.node.peerList,
+            members = tunnel.node.members,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -204,6 +208,11 @@ class KokaViewModel(application: Application) : AndroidViewModel(application) {
             }
             refresh()
         }
+    }
+
+    /** Sweeps the joined subnets so the member list fills up without waiting. */
+    fun rescanMembers() {
+        KokaVpnService.scanMembers(getApplication())
     }
 
     /** A network was added from outside the UI (phone pairing page). */

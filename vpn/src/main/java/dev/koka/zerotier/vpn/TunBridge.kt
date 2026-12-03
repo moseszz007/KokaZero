@@ -57,6 +57,10 @@ class TunBridge(
     private val running = AtomicBoolean(true)
     private val readThread = Thread(::readLoop, "koka-tun-read")
 
+    /** Set by [scan] to run a sweep without waiting for the next scheduled one. */
+    private val scanPending = AtomicBoolean(false)
+    private val scanThread = Thread(::scanLoop, "koka-arp-scan")
+
     private val nets: List<NetState> = networks.map { (_, config) ->
         NetState(
             nwid = config.nwid,
@@ -120,6 +124,76 @@ class TunBridge(
     init {
         readThread.isDaemon = true
         readThread.start()
+        scanThread.isDaemon = true
+        scanThread.start()
+    }
+
+    /**
+     * Asks every member of the joined subnets to introduce itself.
+     *
+     * ZeroTier's own member list only carries node addresses, so the IPs are
+     * learned from traffic. A sweep of ARP requests makes every live member
+     * answer, which fills the list within a couple of seconds even when the
+     * user has not sent anything to it yet.
+     */
+    fun scan() {
+        scanPending.set(true)
+        runCatching { scanThread.interrupt() }
+    }
+
+    private fun scanLoop() {
+        try {
+            Thread.sleep(SCAN_FIRST_DELAY_MS)
+        } catch (e: InterruptedException) {
+            if (!running.get()) return
+        }
+        while (running.get()) {
+            try {
+                sweep()
+            } catch (t: Throwable) {
+                Log.w(TAG, "ARP sweep failed", t)
+            }
+            scanPending.set(false)
+            try {
+                var waited = 0L
+                while (waiting() && waited < SCAN_INTERVAL_MS) {
+                    Thread.sleep(SCAN_POLL_MS)
+                    waited += SCAN_POLL_MS
+                }
+            } catch (e: InterruptedException) {
+                // scan() or close(): loop again immediately (or exit).
+            }
+        }
+    }
+
+    private fun waiting(): Boolean = running.get() && !scanPending.get()
+
+    /**
+     * ARP requests for every host in the joined subnets. Only /24 and smaller
+     * are swept: a /16 would be 65k frames and is not worth it.
+     *
+     * Two passes: the first one makes the node gather subscribers for the
+     * per-address multicast groups, the second (a moment later) actually
+     * delivers the requests. Otherwise the first sweep after connect is lost.
+     */
+    private fun sweep() {
+        val targets = routes
+            .filter { it.prefix in 24..30 }
+            .distinctBy { it.nwid to (it.network to it.prefix) }
+        if (targets.isEmpty()) return
+        Log.d(TAG, "ARP sweep over ${targets.size} subnet(s)")
+        for (pass in 0 until SCAN_PASSES) {
+            if (pass > 0) Thread.sleep(SCAN_PASS_GAP_MS)
+            for (route in targets) {
+                val hostBits = 32 - route.prefix
+                val count = 1 shl hostBits
+                for (i in 1 until count - 1) {
+                    if (!running.get()) return
+                    requestArp(route, route.network or i.toLong())
+                    Thread.sleep(ARP_SWEEP_GAP_MS)
+                }
+            }
+        }
     }
 
     /** Invoked when the TUN disappears underneath us (fd closed by the system). */
@@ -251,6 +325,7 @@ class TunBridge(
     override fun close() {
         if (!running.getAndSet(false)) return
         runCatching { readThread.interrupt() }
+        runCatching { scanThread.interrupt() }
         runCatching { input.close() }
         runCatching { output.close() }
         runCatching { tun.close() }
@@ -275,6 +350,12 @@ class TunBridge(
 
         const val ARP_RETRY_MS = 1_000L
         const val ARP_TTL_MS = 5 * 60 * 1_000L
+        const val ARP_SWEEP_GAP_MS = 8L
+        const val SCAN_PASSES = 2
+        const val SCAN_PASS_GAP_MS = 1_500L
+        const val SCAN_FIRST_DELAY_MS = 5_000L
+        const val SCAN_INTERVAL_MS = 120_000L
+        const val SCAN_POLL_MS = 500L
         const val READER_JOIN_MS = 500L
         const val DROP_LOG_EVERY = 500L
 

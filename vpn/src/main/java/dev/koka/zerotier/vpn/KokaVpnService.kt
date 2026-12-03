@@ -17,6 +17,7 @@ import com.zerotier.sdk.Node
 import com.zerotier.sdk.ResultCode
 import com.zerotier.sdk.VirtualNetworkConfig
 import dev.koka.zerotier.core.KokaPrefs
+import dev.koka.zerotier.core.MemberView
 import dev.koka.zerotier.core.NetworkRecord
 import dev.koka.zerotier.core.NetworkView
 import dev.koka.zerotier.core.PeerPath
@@ -112,6 +113,11 @@ class KokaVpnService : VpnService() {
                 tearDown()
                 wakeScope()
                 startTunnel()
+                return START_STICKY
+            }
+
+            ACTION_SCAN -> {
+                bridge?.scan()
                 return START_STICKY
             }
 
@@ -257,6 +263,28 @@ class KokaVpnService : VpnService() {
                                     lastReceiveAgoMs = if (path.lastReceive > 0) now - path.lastReceive else -1,
                                 )
                             },
+                        )
+                    },
+                )
+            }
+        }
+        observers += scope.launch {
+            zt.members.collect { members ->
+                val now = android.os.SystemClock.elapsedRealtime()
+                val peers = zt.peers.value.associateBy { it.address }
+                TunnelBus.node.value = TunnelBus.node.value.copy(
+                    members = members.map { member ->
+                        MemberView(
+                            nwid = member.nwid,
+                            ip = member.ip,
+                            nodeAddress = formatNodeAddress(member.node),
+                            latency = peers[member.node]?.latency ?: 0,
+                            lastSeenAgoMs = if (member.lastSeen > 0) {
+                                (now - member.lastSeen).coerceAtLeast(0)
+                            } else {
+                                -1
+                            },
+                            isSelf = member.isSelf,
                         )
                     },
                 )
@@ -659,6 +687,7 @@ class KokaVpnService : VpnService() {
         const val ACTION_STOP = "dev.koka.zerotier.action.STOP"
         const val ACTION_RESTART = "dev.koka.zerotier.action.RESTART"
         const val ACTION_SYNC = "dev.koka.zerotier.action.SYNC"
+        const val ACTION_SCAN = "dev.koka.zerotier.action.SCAN"
 
         private const val CHANNEL_ID = "tunnel"
         private const val NOTIFICATION_ID = 1001
@@ -689,6 +718,13 @@ class KokaVpnService : VpnService() {
         fun sync(context: Context) {
             if (!TunnelBus.serviceRunning.value) return
             val intent = Intent(context, KokaVpnService::class.java).setAction(ACTION_SYNC)
+            runCatching { context.startService(intent) }
+        }
+
+        /** Sweeps the joined subnets so the member list fills up immediately. */
+        fun scanMembers(context: Context) {
+            if (!TunnelBus.serviceRunning.value) return
+            val intent = Intent(context, KokaVpnService::class.java).setAction(ACTION_SCAN)
             runCatching { context.startService(intent) }
         }
     }

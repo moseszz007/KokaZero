@@ -83,6 +83,7 @@ fun PhoneApp(viewModel: KokaViewModel = viewModel()) {
                             viewModel.removeNetwork(selected)
                             route = Route.HOME
                         },
+                        onRescan = viewModel::rescanMembers,
                     )
 
                     Route.ADD -> AddNetworkScreen(

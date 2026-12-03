@@ -57,6 +57,20 @@
     <string name="details_rename">Rename</string>
     <string name="details_name_hint">Network name</string>
 
+    <string name="members_title">Members</string>
+    <string name="members_title_count">Members (%1$d)</string>
+    <string name="members_subtitle">Who is on this network and which address they have</string>
+    <string name="members_empty">Nobody seen yet</string>
+    <string name="members_empty_hint">Other members show up once they send traffic. A rescan asks everyone in the subnet to answer.</string>
+    <string name="members_refresh">Rescan</string>
+    <string name="members_self">This device</string>
+    <string name="members_peer">node %1$s</string>
+    <string name="members_latency">%1$d ms</string>
+    <string name="members_seen_now">seen just now</string>
+    <string name="members_seen_minutes">seen %1$d min ago</string>
+    <string name="members_seen_hours">seen %1$d h ago</string>
+    <string name="members_offline">not a direct peer</string>
+
     <string name="settings_title">Settings</string>
     <string name="settings_general">General</string>
     <string name="settings_start_boot">Start on boot</string>

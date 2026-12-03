@@ -9,14 +9,14 @@
 
 ## Скачать
 
-Первый стабильный релиз. Один APK для телефона **и** Android TV:
+Один APK для телефона **и** Android TV:
 
-**[KokaZero-1.0.0-universal.apk](https://github.com/moseszz007/KokaZero/releases/download/v1.0.0/KokaZero-1.0.0-universal.apk)** —
+**[KokaZero-1.1.0-universal.apk](https://github.com/moseszz007/KokaZero/releases/download/v1.1.0/KokaZero-1.1.0-universal.apk)** —
 50 МБ, Android 8.0+ (minSdk 26), ABI: `arm64-v8a`, `armeabi-v7a`, `x86_64`.
-Список изменений: [CHANGELOG.md](CHANGELOG.md) · [v1.0.0](https://github.com/moseszz007/KokaZero/releases/tag/v1.0.0).
+Список изменений: [CHANGELOG.md](CHANGELOG.md) · [v1.1.0](https://github.com/moseszz007/KokaZero/releases/tag/v1.1.0).
 
 ```powershell
-adb install -r KokaZero-1.0.0-universal.apk
+adb install -r KokaZero-1.1.0-universal.apk
 ```
 
 Инструкция по установке на ТВ и телефон — `docs/INSTALL.md`.
@@ -32,6 +32,9 @@ adb install -r KokaZero-1.0.0-universal.apk
 - **Свои маршруты и DNS** из контроллера, плюс переключатели «весь трафик через сеть»,
   «глобальные маршруты», «DNS сети».
 - **Экран деталей**: IP, маршруты, DNS, MTU, MAC, ревизия конфигурации, тип сети.
+- **Список устройств в сети**: кто онлайн, какой у кого адрес, адрес узла,
+  задержка и когда видели в последний раз. Список собирается из принятых кадров
+  и ARP-опроса подсети — ZeroTier не отдаёт клиенту чужие адреса.
 - **Quick Settings tile** и постоянное уведомление со счётчиками пакетов.
 - **Автозапуск после перезагрузки** и корректная работа с always-on VPN.
 - **Сброс идентичности** одним нажатием.

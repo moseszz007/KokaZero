@@ -60,6 +60,28 @@ data class NodeView(
     val peers: Int,
     /** Peer details for the diagnostics screen; empty unless connected. */
     val peerList: List<PeerView> = emptyList(),
+    /** Network members we have seen traffic from, with their network addresses. */
+    val members: List<MemberView> = emptyList(),
+)
+
+/**
+ * A member of a joined network whose ZeroTier address we could map to an IP.
+ *
+ * ZeroTier does not expose other members' assigned addresses, so they are
+ * learned from the frames those members send (an IPv4 header or an ARP packet
+ * carries both the MAC and the address) and mapped back to the node address
+ * encoded in the MAC.
+ */
+data class MemberView(
+    val nwid: Long,
+    val ip: String,
+    val nodeAddress: String,
+    /** Round trip time to that node, 0 when it is not a known peer. */
+    val latency: Int,
+    /** Milliseconds since the member last sent us a frame, -1 if unknown. */
+    val lastSeenAgoMs: Long,
+    /** True for this device itself. */
+    val isSelf: Boolean = false,
 )
 
 /** One ZeroTier peer as shown on the diagnostics screen. */

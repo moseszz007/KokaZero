@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import dev.koka.zerotier.BuildConfig
 import dev.koka.zerotier.R
 import dev.koka.zerotier.core.KokaSettings
+import dev.koka.zerotier.core.MemberView
 import dev.koka.zerotier.core.TunnelPhase
 import dev.koka.zerotier.core.formatBytes
 import dev.koka.zerotier.core.formatNwid
@@ -324,6 +325,7 @@ fun TvDetailsScreen(
     onToggleEnabled: (Boolean) -> Unit,
     onToggleDefault: (Boolean) -> Unit,
     onRemove: () -> Unit,
+    onMembers: () -> Unit,
 ) {
     val row = state.networks.firstOrNull { it.record.nwid == nwid }
     if (row == null) {
@@ -405,6 +407,18 @@ fun TvDetailsScreen(
 
             Spacer(Modifier.height(24.dp))
 
+            TvButton(
+                label = stringResource(
+                    R.string.members_title_count,
+                    state.members.count { it.nwid == nwid },
+                ),
+                onClick = onMembers,
+                primary = false,
+                iconRes = R.drawable.ic_lan,
+            )
+
+            Spacer(Modifier.height(16.dp))
+
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 TvButton(
                     label = if (row.record.enabled) {
@@ -471,6 +485,147 @@ private fun InfoColumn(modifier: Modifier, rows: List<Pair<String, String>>) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             rows.forEach { (label, value) ->
                 InfoRow(label = label, value = value, mono = value.any { it == ':' || it == '.' })
+            }
+        }
+    }
+}
+
+@Composable
+fun TvMembersScreen(
+    state: UiState,
+    nwid: Long,
+    onBack: () -> Unit,
+    onRescan: () -> Unit,
+) {
+    val row = state.networks.firstOrNull { it.record.nwid == nwid }
+    if (row == null) {
+        LaunchedEffect(nwid) { onBack() }
+        Box(Modifier.fillMaxSize().background(Koka.background))
+        return
+    }
+    val rescanFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { rescanFocus.requestFocus() } }
+    val members = state.members.filter { it.nwid == nwid }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Koka.background)
+            .padding(horizontal = 56.dp, vertical = 40.dp),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = row.record.displayName,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Koka.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (row.record.label.isNotBlank()) {
+                    Spacer(Modifier.width(16.dp))
+                    Text(text = formatNwid(nwid), style = MonoStyle, color = Koka.muted)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.members_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Koka.muted,
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TvButton(
+                            label = stringResource(R.string.members_refresh),
+                            onClick = onRescan,
+                            modifier = Modifier.focusRequester(rescanFocus),
+                            iconRes = R.drawable.ic_refresh,
+                        )
+                        TvButton(
+                            label = stringResource(R.string.action_back),
+                            onClick = onBack,
+                            primary = false,
+                            iconRes = R.drawable.ic_back,
+                        )
+                    }
+                }
+                if (members.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.members_empty_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Koka.muted,
+                        )
+                    }
+                } else {
+                    items(members, key = { it.ip }) { member ->
+                        TvMemberRow(member)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvMemberRow(member: MemberView) {
+    val latency = if (member.latency > 0) {
+        stringResource(R.string.members_latency, member.latency)
+    } else {
+        null
+    }
+    val seen = when {
+        member.isSelf || member.lastSeenAgoMs < 0L -> null
+        member.lastSeenAgoMs < 60_000L -> stringResource(R.string.members_seen_now)
+        member.lastSeenAgoMs < 3_600_000L ->
+            stringResource(R.string.members_seen_minutes, (member.lastSeenAgoMs / 60_000L).toInt())
+        else ->
+            stringResource(R.string.members_seen_hours, (member.lastSeenAgoMs / 3_600_000L).toInt())
+    }
+    val detail = if (member.isSelf) {
+        stringResource(R.string.members_self)
+    } else {
+        listOfNotNull(
+            stringResource(R.string.members_peer, member.nodeAddress),
+            latency,
+            seen,
+        ).joinToString(" · ")
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = Koka.surface,
+        border = BorderStroke(1.dp, Koka.outline),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = member.ip,
+                    style = MonoStyle,
+                    color = if (member.isSelf) Koka.mint else Koka.onSurface,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Koka.muted,
+                )
+            }
+            if (latency != null) {
+                Text(text = latency, style = MonoStyle, color = Koka.mint)
             }
         }
     }

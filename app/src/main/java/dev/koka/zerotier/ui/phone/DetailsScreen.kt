@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.koka.zerotier.R
+import dev.koka.zerotier.core.MemberView
 import dev.koka.zerotier.core.NetworkRecord
 import dev.koka.zerotier.core.formatNwid
 import dev.koka.zerotier.ui.NetworkRow
@@ -58,6 +60,7 @@ fun DetailsScreen(
     onRename: (String) -> Unit,
     onUpdateRecord: ((NetworkRecord) -> NetworkRecord) -> Unit,
     onRemove: () -> Unit,
+    onRescan: () -> Unit,
 ) {
     val row: NetworkRow? = state.networks.firstOrNull { it.record.nwid == nwid }
     if (row == null) {
@@ -125,10 +128,49 @@ fun DetailsScreen(
             }
 
             SectionHeader(
+                title = stringResource(R.string.members_title),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                action = {
+                    TextButton(onClick = onRescan) {
+                        Text(stringResource(R.string.members_refresh), color = Koka.mint)
+                    }
+                },
+            )
+
+            Text(
+                text = stringResource(R.string.members_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = Koka.muted,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Panel {
+                val members = state.members.filter { it.nwid == nwid }
+                if (members.isEmpty()) {
+                    Column(Modifier.padding(vertical = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.members_empty),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Koka.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.members_empty_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Koka.muted,
+                        )
+                    }
+                } else {
+                    members.forEach { member -> MemberRow(member) }
+                }
+            }
+
+            SectionHeader(
                 title = stringResource(R.string.details_options),
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
             )
-
             Panel {
                 OptionRow(
                     title = stringResource(R.string.details_allow_managed),
@@ -230,6 +272,71 @@ fun DetailsScreen(
             text = { Text(stringResource(R.string.details_remove_body)) },
         )
     }
+}
+
+@Composable
+private fun MemberRow(member: MemberView) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = member.ip,
+                    style = MonoStyle,
+                    color = Koka.onSurface,
+                )
+                if (member.isSelf) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.members_self),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Koka.mint,
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.members_peer, member.nodeAddress),
+                style = MaterialTheme.typography.bodySmall,
+                color = Koka.muted,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            if (member.latency > 0) {
+                Text(
+                    text = stringResource(R.string.members_latency, member.latency),
+                    style = MonoStyle,
+                    color = Koka.mint,
+                )
+            } else if (!member.isSelf) {
+                Text(
+                    text = stringResource(R.string.members_offline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Koka.muted,
+                )
+            }
+            if (!member.isSelf) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = seenAgo(member.lastSeenAgoMs),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Koka.muted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun seenAgo(ms: Long): String = when {
+    ms < 0L -> ""
+    ms < 60_000L -> stringResource(R.string.members_seen_now)
+    ms < 3_600_000L -> stringResource(R.string.members_seen_minutes, (ms / 60_000L).toInt())
+    else -> stringResource(R.string.members_seen_hours, (ms / 3_600_000L).toInt())
 }
 
 @Composable

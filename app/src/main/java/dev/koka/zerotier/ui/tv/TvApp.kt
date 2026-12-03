@@ -28,6 +28,7 @@ import dev.koka.zerotier.ui.theme.KokaTvTheme
 private object TvRoute {
     const val HOME = "home"
     const val DETAILS = "details"
+    const val MEMBERS = "members"
     const val ADD = "add"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
@@ -45,6 +46,7 @@ fun TvApp(viewModel: KokaViewModel = viewModel()) {
     BackHandler(enabled = route != TvRoute.HOME) {
         route = when (route) {
             TvRoute.ABOUT -> TvRoute.SETTINGS
+            TvRoute.MEMBERS -> TvRoute.DETAILS
             else -> TvRoute.HOME
         }
     }
@@ -76,6 +78,14 @@ fun TvApp(viewModel: KokaViewModel = viewModel()) {
                             viewModel.removeNetwork(selected)
                             route = TvRoute.HOME
                         },
+                        onMembers = { route = TvRoute.MEMBERS },
+                    )
+
+                    TvRoute.MEMBERS -> TvMembersScreen(
+                        state = state,
+                        nwid = selected,
+                        onBack = { route = TvRoute.DETAILS },
+                        onRescan = viewModel::rescanMembers,
                     )
 
                     TvRoute.ADD -> TvAddScreen(
