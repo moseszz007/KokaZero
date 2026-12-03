@@ -21,7 +21,10 @@ param(
     [string[]]$Files,
 
     [string]$Title = "",
-    [string]$Notes = ""
+    [string]$Notes = "",
+
+    # Publish as a normal (non-prerelease) release and mark it Latest.
+    [switch]$Stable
 )
 
 $ErrorActionPreference = "Stop"
@@ -41,7 +44,8 @@ $body = @{
     name             = if ($Title) { $Title } else { "KokaZero $Tag" }
     body             = $Notes
     draft            = $false
-    prerelease       = $true
+    prerelease       = (-not $Stable.IsPresent)
+    make_latest      = if ($Stable) { "true" } else { "false" }
     generate_release_notes = $false
 } | ConvertTo-Json
 

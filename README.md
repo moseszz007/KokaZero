@@ -9,14 +9,14 @@
 
 ## Скачать
 
-Готовый APK для телефона **и** Android TV (один файл на всё):
+Первый стабильный релиз. Один APK для телефона **и** Android TV:
 
-**[KokaZero-0.1.15-universal.apk](https://github.com/moseszz007/KokaZero/releases/download/v0.1.15/KokaZero-0.1.15-universal.apk)** —
+**[KokaZero-1.0.0-universal.apk](https://github.com/moseszz007/KokaZero/releases/download/v1.0.0/KokaZero-1.0.0-universal.apk)** —
 50 МБ, Android 8.0+ (minSdk 26), ABI: `arm64-v8a`, `armeabi-v7a`, `x86_64`.
-Список изменений: [CHANGELOG.md](CHANGELOG.md) · [v0.1.15](https://github.com/moseszz007/KokaZero/releases/tag/v0.1.15).
+Список изменений: [CHANGELOG.md](CHANGELOG.md) · [v1.0.0](https://github.com/moseszz007/KokaZero/releases/tag/v1.0.0).
 
 ```powershell
-adb install -r KokaZero-0.1.15-universal.apk
+adb install -r KokaZero-1.0.0-universal.apk
 ```
 
 Инструкция по установке на ТВ и телефон — `docs/INSTALL.md`.
@@ -38,8 +38,13 @@ adb install -r KokaZero-0.1.15-universal.apk
 
 ## Скриншоты
 
-Скриншотов в репозитории нет: они добавляются после первого релиза. Смотри
-`docs/UI.md`, там описана структура экранов.
+Android TV (один и тот же APK, отдельный `TvMainActivity` с `LEANBACK_LAUNCHER`):
+
+| Главный экран | Сеть | Настройки |
+|---|---|---|
+| ![Главный экран](docs/screenshots/tv-home.png) | ![Сеть](docs/screenshots/tv-network.png) | ![Настройки](docs/screenshots/tv-settings.png) |
+
+Структура экранов описана в `docs/UI.md`.
 
 ## Структура проекта
 
